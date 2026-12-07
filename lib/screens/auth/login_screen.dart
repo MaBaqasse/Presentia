@@ -70,11 +70,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Center(
-                      child: CircleAvatar(
-                        radius: 36,
-                        backgroundColor: AppColors.primary,
-                        child: Icon(Icons.mic, size: 36, color: Colors.white),
+                    Center(
+                      child: Image.asset(
+                        'assets/images/logo.png',
+                        width: 160,
+                        height: 160,
                       ),
                     ),
                     const SizedBox(height: 16),
