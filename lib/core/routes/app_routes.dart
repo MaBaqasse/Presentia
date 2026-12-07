@@ -12,6 +12,7 @@ import 'package:presentia/screens/enseignant/appel_vocal_screen.dart';
 import 'package:presentia/screens/enseignant/validation_appel_screen.dart';
 import 'package:presentia/screens/etudiant/mes_absences_screen.dart';
 import 'package:presentia/screens/etudiant/reclamation_form_screen.dart';
+import 'package:presentia/screens/admin/admin_shell.dart';
 
 class AppRoutes {
   static const login = '/login';
@@ -26,6 +27,7 @@ class AppRoutes {
   static const validationAppel = '/enseignant/validation-appel';
   static const mesAbsences = '/etudiant/mes-absences';
   static const reclamationForm = '/etudiant/reclamation-form';
+  static const adminHome = '/admin';
 
   static final Map<String, WidgetBuilder> routes = {
     login: (context) => const LoginScreen(),
@@ -40,5 +42,6 @@ class AppRoutes {
     validationAppel: (context) => const ValidationAppelScreen(),
     mesAbsences: (context) => const MesAbsencesScreen(),
     reclamationForm: (context) => const ReclamationFormScreen(),
+    adminHome: (context) => const AdminShell(),
   };
 }
