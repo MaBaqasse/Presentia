@@ -1,0 +1,44 @@
+import 'package:flutter/material.dart';
+
+import 'package:presentia/screens/auth/login_screen.dart';
+import 'package:presentia/screens/admin/comptes_screen.dart';
+import 'package:presentia/screens/admin/compte_form_screen.dart';
+import 'package:presentia/screens/admin/affectations_screen.dart';
+import 'package:presentia/screens/admin/stats_screen.dart';
+import 'package:presentia/screens/enseignant/seances_screen.dart';
+import 'package:presentia/screens/enseignant/feuille_appel_screen.dart';
+import 'package:presentia/screens/enseignant/reclamations_screen.dart';
+import 'package:presentia/screens/enseignant/appel_vocal_screen.dart';
+import 'package:presentia/screens/enseignant/validation_appel_screen.dart';
+import 'package:presentia/screens/etudiant/mes_absences_screen.dart';
+import 'package:presentia/screens/etudiant/reclamation_form_screen.dart';
+
+class AppRoutes {
+  static const login = '/login';
+  static const comptes = '/admin/comptes';
+  static const compteForm = '/admin/compte-form';
+  static const affectations = '/admin/affectations';
+  static const stats = '/admin/stats';
+  static const seances = '/enseignant/seances';
+  static const feuilleAppel = '/enseignant/feuille-appel';
+  static const reclamations = '/enseignant/reclamations';
+  static const appelVocal = '/enseignant/appel-vocal';
+  static const validationAppel = '/enseignant/validation-appel';
+  static const mesAbsences = '/etudiant/mes-absences';
+  static const reclamationForm = '/etudiant/reclamation-form';
+
+  static final Map<String, WidgetBuilder> routes = {
+    login: (context) => const LoginScreen(),
+    comptes: (context) => const ComptesScreen(),
+    compteForm: (context) => const CompteFormScreen(),
+    affectations: (context) => const AffectationsScreen(),
+    stats: (context) => const StatsScreen(),
+    seances: (context) => const SeancesScreen(),
+    feuilleAppel: (context) => const FeuilleAppelScreen(),
+    reclamations: (context) => const ReclamationsScreen(),
+    appelVocal: (context) => const AppelVocalScreen(),
+    validationAppel: (context) => const ValidationAppelScreen(),
+    mesAbsences: (context) => const MesAbsencesScreen(),
+    reclamationForm: (context) => const ReclamationFormScreen(),
+  };
+}
