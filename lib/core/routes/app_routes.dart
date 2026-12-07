@@ -13,6 +13,7 @@ import 'package:presentia/screens/enseignant/validation_appel_screen.dart';
 import 'package:presentia/screens/etudiant/mes_absences_screen.dart';
 import 'package:presentia/screens/etudiant/reclamation_form_screen.dart';
 import 'package:presentia/screens/admin/admin_shell.dart';
+import 'package:presentia/models/utilisateur.dart';
 
 class AppRoutes {
   static const login = '/login';
@@ -28,6 +29,13 @@ class AppRoutes {
   static const mesAbsences = '/etudiant/mes-absences';
   static const reclamationForm = '/etudiant/reclamation-form';
   static const adminHome = '/admin';
+
+    /// Ecran d'accueil de chaque role apres la connexion.
+  static String accueilPour(Role role) => switch (role) {
+        Role.admin => adminHome,
+        Role.enseignant => seances,
+        Role.etudiant => mesAbsences,
+      };
 
   static final Map<String, WidgetBuilder> routes = {
     login: (context) => const LoginScreen(),
