@@ -37,6 +37,17 @@ class AppRoutes {
         Role.etudiant => mesAbsences,
       };
 
+    /// Lit l'argument de la route courante (voir la decision 1 du rapport).
+  /// A appeler dans build() ou didChangeDependencies(), jamais dans initState().
+  static T lireArgument<T>(BuildContext context) {
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    if (arg is T) return arg;
+    throw FlutterError(
+      'Cet ecran attend un argument de type $T mais a recu : $arg.\n'
+      'Ouvrez-le avec Navigator.pushNamed(context, route, arguments: ...).',
+    );
+  }
+
   static final Map<String, WidgetBuilder> routes = {
     login: (context) => const LoginScreen(),
     comptes: (context) => const ComptesScreen(),
