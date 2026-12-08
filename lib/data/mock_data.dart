@@ -238,6 +238,41 @@ class MockData {
     return reclamations.where((r) => ids.contains(r.seanceId)).toList();
   }
 
+    static Seance? seanceParId(String id) {
+    for (final s in seances) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  static Absence? absenceParId(String id) {
+    for (final a in absences) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
+
+  static Utilisateur? utilisateurParId(String id) {
+    for (final u in utilisateurs) {
+      if (u.id == id) return u;
+    }
+    return null;
+  }
+
+  static Module? moduleParId(String id) {
+    for (final m in modules) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  static Groupe? groupeParId(String id) {
+    for (final g in groupes) {
+      if (g.id == id) return g;
+    }
+    return null;
+  }
+
   // Raccourcis pratiques
   static List<Utilisateur> get etudiants =>
       utilisateurs.where((u) => u.role == Role.etudiant).toList();
