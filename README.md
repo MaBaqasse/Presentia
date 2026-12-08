@@ -21,13 +21,21 @@ Trois espaces :
 
 **Semaine 1 (maquettes) :** 12 écrans navigables avec des données factices. Pas encore de Firebase ni de backend : tout fonctionne sans connexion internet et sans serveur.
 
-Le planning complet se trouve dans le rapport du projet.
+Déjà en place :
+
+- le thème bleu, les widgets communs, les 8 modèles et les données factices (`MockData`) ;
+- la **connexion** avec redirection selon le rôle, et la **déconnexion** ;
+- l'espace administrateur avec barre de navigation du bas ;
+- le logo de l'application et son icône Android.
+
+Semaine 2 : Firebase (Authentication, Firestore, notifications) et backend Python (appel vocal, comptes). Le planning complet se trouve dans le rapport du projet.
 
 ## Technologies
 
 - Flutter et Dart (application mobile Android)
-- `provider` pour la gestion d'état
+- `provider` pour la gestion d'état (par exemple, savoir qui est connecté)
 - `intl` pour les dates, `fl_chart` pour les graphiques
+- `flutter_launcher_icons` (outil de développement) pour l'icône de l'application
 - Semaine 2 : Firebase (Authentication, Firestore, Cloud Messaging) et backend Python FastAPI avec Whisper
 
 ## Installer le projet chez soi
@@ -39,14 +47,13 @@ Le planning complet se trouve dans le rapport du projet.
 3. **VS Code** avec les extensions **Flutter** et **Dart**.
 4. **Git**.
 
-> **Version de Flutter :** `<à compléter par P1 avec le résultat de flutter --version>`
-> Utilisez tous la même version pour éviter les différences de comportement.
+La contrainte de version du projet est `sdk: ^3.10.0` (voir `pubspec.yaml`). Les versions utilisées par l'équipe sont dans le tableau de la section [Équipe](#équipe).
 
 ### Étapes
 
 ```bash
 # 1. Cloner le dépôt
-git clone https://github.com/TON_PSEUDO/presentia.git
+git clone https://github.com/<PSEUDO>/presentia.git
 cd presentia
 
 # 2. Télécharger les dépendances
@@ -69,65 +76,167 @@ Ou, dans VS Code : ouvrir le dossier (`code .`), choisir l'appareil en bas à dr
 | --------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `flutter: command not found`                        | Flutter n'est pas dans le `PATH` : ouvrir un nouveau terminal ou relire l'installation |
 | Erreurs d'imports en rouge                          | Lancer `flutter pub get`                                                               |
+| `flutter pub get` échoue                            | Envoyer à P1 le message d'erreur exact et le résultat de `flutter --version`           |
 | Erreur de licences Android                          | `flutter doctor --android-licenses`                                                    |
 | L'émulateur ne démarre pas                          | Vérifier la virtualisation (`kvm-ok` sous Linux)                                       |
 | Comportement étrange après un changement de branche | `flutter clean` puis `flutter pub get`                                                 |
+| L'ancienne icône de l'application s'affiche encore  | Désinstaller l'application du téléphone ou de l'émulateur, puis relancer               |
 
-Les avertissements `deprecated_member_use` au sujet de `package:flutter/material.dart` sont **connus et volontairement ignorés** : ce sont de simples messages, pas des erreurs.
+Les avertissements `deprecated_member_use` au sujet de `package:flutter/material.dart` sont **connus et volontairement ignorés** : ce sont de simples messages de niveau `info`, pas des erreurs. Pour ne voir que les vrais problèmes :
+
+```bash
+flutter analyze | grep -v deprecated_member_use
+```
+
+## Lancer les tests
+
+```bash
+flutter test
+```
+
+Ils vérifient les modèles, la cohérence des données factices et la connexion. Après avoir modifié `MockData`, relancez-les.
 
 ## Structure du projet
 
 ```
 presentia/
-+-- pubspec.yaml            (P1 uniquement)
++-- pubspec.yaml                  (P1 uniquement)
 +-- README.md
-+-- assets/images/
++-- assets/images/                logo.png, launcher_foreground.png
++-- test/                         tests automatiques (P1)
++-- android/                      configuration Android (icône, nom de l'application)
 +-- lib/
     +-- main.dart, app.dart
     +-- core/
-    |   +-- theme/          app_colors.dart, app_theme.dart
-    |   +-- routes/         app_routes.dart
-    |   +-- widgets/        widgets communs
-    +-- models/             modèles de données
-    +-- data/               mock_data.dart (données factices)
-    +-- services/           services (semaine 2)
+    |   +-- theme/                app_colors.dart, app_theme.dart
+    |   +-- routes/               app_routes.dart
+    |   +-- widgets/              custom_button, custom_text_field, status_chip,
+    |                             app_bar_custom, logout_button
+    +-- models/                   utilisateur, groupe, module, affectation,
+    |                             seance, absence, reclamation, ligne_appel_vocal
+    +-- data/                     mock_data.dart (données factices)
+    +-- services/                 auth_service.dart (semaine 2 : autres services)
     +-- screens/
-        +-- auth/           Connexion
-        +-- admin/          Comptes, Création de compte, Affectations, Statistiques
-        +-- enseignant/     Séances, Feuille d'appel, Réclamations, Appel vocal, Validation
-        +-- etudiant/       Mes absences, Nouvelle réclamation
+        +-- auth/                 Connexion
+        +-- admin/                Comptes, Création de compte, Affectations,
+        |                         Statistiques, AdminShell
+        +-- enseignant/           Séances, Feuille d'appel, Réclamations,
+        |                         Appel vocal, Validation
+        +-- etudiant/             Mes absences, Nouvelle réclamation
 ```
 
 ## Qui fait quoi (semaine 1)
 
-| Personne | Écrans                                                               | Dossier                                      |
-| -------- | -------------------------------------------------------------------- | -------------------------------------------- |
-| **P1**   | Connexion, thème, routes, widgets communs, modèles, données factices | `core/`, `models/`, `data/`, `screens/auth/` |
-| **P2**   | Comptes, Création de compte, Affectations, Statistiques              | `screens/admin/`                             |
-| **P3**   | Mes séances, Feuille d'appel, Réclamations reçues                    | `screens/enseignant/` (fichiers de P3)       |
-| **P4**   | Appel vocal, Validation de l'appel                                   | `screens/enseignant/` (fichiers de P4)       |
-| **P5**   | Mes absences, Nouvelle réclamation, intégration                      | `screens/etudiant/`                          |
+| Personne | Écrans                                                               | Dossier                                                   |
+| -------- | -------------------------------------------------------------------- | --------------------------------------------------------- |
+| **P1**   | Connexion, thème, routes, widgets communs, modèles, données factices | `core/`, `models/`, `data/`, `services/`, `screens/auth/` |
+| **P2**   | Comptes, Création de compte, Affectations, Statistiques              | `screens/admin/`                                          |
+| **P3**   | Mes séances, Feuille d'appel, Réclamations reçues                    | `screens/enseignant/` (fichiers de P3)                    |
+| **P4**   | Appel vocal, Validation de l'appel                                   | `screens/enseignant/` (fichiers de P4)                    |
+| **P5**   | Mes absences, Nouvelle réclamation, intégration                      | `screens/etudiant/`                                       |
 
-Les écrans de départ sont des fichiers vides qui affichent seulement leur titre : **chaque propriétaire remplace le contenu de ses propres fichiers**.
+Les écrans de départ sont des fichiers qui n'affichent que leur titre : **chaque propriétaire remplace le contenu de ses propres fichiers**.
 
 ## Règles de travail
 
 1. **Un fichier, un propriétaire.** Chacun ne modifie que ses fichiers.
-2. Tout changement dans `core/`, `models/` ou `pubspec.yaml` passe par **P1**. Besoin d'un package ou d'un champ de modèle ? Demandez à P1.
+2. Tout changement dans `core/`, `models/`, `data/mock_data.dart`, `services/auth_service.dart` ou `pubspec.yaml` passe par **P1**. Besoin d'un package, d'un champ de modèle, d'un widget ? Demandez à P1.
 3. On ne travaille **jamais directement sur `main`**.
 4. Les couleurs viennent de `AppColors`, jamais de valeurs écrites en dur. Le bleu est la couleur de l'application ; le vert, le rouge, l'orange et le gris sont réservés aux **statuts**.
+5. On navigue par **routes nommées** (`AppRoutes`), sans importer l'écran d'un collègue.
+6. Pour passer une donnée d'un écran à un autre, on passe **l'identifiant** (voir ci-dessous).
+
+## Utiliser le socle
+
+### Couleurs, thème et widgets
+
+Le thème global (`AppTheme`) règle déjà les barres de titre, boutons, champs et cartes : inutile de redéfinir leurs couleurs. Chaque widget commun a un mini-guide en commentaire en tête de son fichier (`lib/core/widgets/`).
+
+| Widget            | Usage                                                                   |
+| ----------------- | ----------------------------------------------------------------------- |
+| `AppBarCustom`    | Barre de titre. Options : `actions`, `showBackButton`, `showLogout`     |
+| `CustomButton`    | Bouton. Options : `icon`, `color`, `outlined`, `isLoading`, `fullWidth` |
+| `CustomTextField` | Champ de saisie (mot de passe avec « œil »), `validator` pour un `Form` |
+| `StatusChip`      | Pastille de statut : `present`, `absent`, `pending`, `neutral`          |
+| `LogoutButton`    | Icône de déconnexion avec confirmation                                  |
+
+### Savoir qui est connecté
+
+```dart
+import 'package:provider/provider.dart';
+import 'package:presentia/services/auth_service.dart';
+
+// dans build() ou initState()
+final user = context.read<AuthService>().utilisateur!;
+final seances = MockData.seancesDeEnseignant(user.id);
+```
+
+Utilisez `context.read` et **non** `context.watch` : avec `watch`, l'écran se reconstruit au moment de la déconnexion avec un utilisateur vide et peut planter.
+
+### Données factices
+
+`lib/data/mock_data.dart` contient les groupes, modules, utilisateurs, affectations, séances, absences, réclamations et le résultat simulé de l'appel vocal. Des raccourcis existent, par exemple `MockData.seancesDeEnseignant(id)`, `MockData.absencesDeSeance(id)` ou `MockData.absencesDeEtudiant(id)`. Pour retrouver un objet à partir de son identifiant : `MockData.seanceParId(id)`, `absenceParId`, `utilisateurParId`, `moduleParId`, `groupeParId`.
+
+Pour modifier un statut, on ne change pas l'objet : on crée une copie avec `copyWith` (par exemple `absence.copyWith(statut: StatutAbsence.present)`).
+
+### Passer des données d'un écran à un autre
+
+**On passe l'identifiant (un `String`) dans `arguments`, jamais l'objet entier.** L'écran qui reçoit va chercher l'objet lui-même (dans `MockData` aujourd'hui, dans Firestore en semaine 2). C'est comme donner un numéro de dossier plutôt qu'une photocopie : le numéro renvoie toujours à la version à jour.
+
+```dart
+// Envoyer (par exemple le bouton « Ouvrir » de Mes séances)
+Navigator.pushNamed(context, AppRoutes.feuilleAppel, arguments: seance.id);
+
+// Recevoir (dans build, jamais dans initState)
+final seanceId = AppRoutes.lireArgument<String>(context);
+final seance = MockData.seanceParId(seanceId);
+if (seance == null) {
+  return const Scaffold(body: Center(child: Text('Séance introuvable')));
+}
+```
+
+| Écran             | Argument attendu                                                            |
+| ----------------- | --------------------------------------------------------------------------- |
+| `feuilleAppel`    | `String` : identifiant de la séance                                         |
+| `appelVocal`      | `String` : identifiant de la séance                                         |
+| `validationAppel` | `String` : identifiant de la séance (semaine 2 : petite classe d'arguments) |
+| `reclamationForm` | `String` : identifiant de l'absence (`idSeance_idEtudiant`)                 |
+| `compteForm`      | `String?` : identifiant du compte à modifier (absent = création)            |
+| Les autres        | aucun                                                                       |
+
+Pour renvoyer un résultat à l'écran précédent : `Navigator.pop(context, valeur)` et `await Navigator.pushNamed(...)`.
+
+### Déconnexion
+
+Le bouton se place **uniquement sur l'écran d'accueil de chaque rôle** :
+
+```dart
+import 'package:presentia/core/widgets/logout_button.dart';
+
+// AppBar classique
+AppBar(title: const Text('Mes séances'), actions: const [LogoutButton()])
+
+// Avec AppBarCustom
+const AppBarCustom(title: 'Mes séances', showBackButton: false, showLogout: true)
+```
+
+### Navigation par onglets (barre du bas)
+
+L'espace administrateur (P2) a une barre du bas fixe, avec **un navigateur par onglet** : un formulaire s'ouvre dans l'onglet sans cacher la barre, chaque onglet garde sa place, et le bouton Retour d'Android est géré. Son fichier `admin_shell.dart` sert de **référence**. L'espace enseignant suit le même modèle (onglets Séances et Réclamations). L'étudiant n'a qu'un écran principal, donc pas de barre.
+
+Règle importante dans une coquille : les routes d'un onglet doivent transmettre `settings: settings` à `MaterialPageRoute`, sinon les `arguments` n'arrivent pas à l'écran.
 
 ## Workflow Git
 
 Une branche par personne :
 
-| Personne | Branche       |
-| -------- | ------------- |
-| P1       | `p1-base`     |
-| P2       | `p2-admin`    |
-| P3       | `p3-seances`  |
-| P4       | `p4-vocal`    |
-| P5       | `p5-etudiant` |
+| Personne | Branche                                   |
+| -------- | ----------------------------------------- |
+| P1       | `p1-...` (une branche par fonctionnalité) |
+| P2       | `p2-admin`                                |
+| P3       | `p3-seances`                              |
+| P4       | `p4-vocal`                                |
+| P5       | `p5-etudiant`                             |
 
 ### Au quotidien
 
@@ -145,15 +254,18 @@ git commit -m "Écran Comptes : liste et recherche"
 git push -u origin p2-admin     # -u seulement au premier envoi
 ```
 
+Avant `git add .`, lancez `git status` pour vérifier que **seuls vos fichiers** sont modifiés.
+
 ### Récupérer les nouveautés de `main` dans sa branche
 
-Par exemple quand P1 publie le thème et les widgets communs :
+Par exemple quand P1 publie une nouvelle version du socle :
 
 ```bash
 git checkout main
 git pull
 git checkout p2-admin
 git merge main
+flutter pub get
 ```
 
 ### Proposer son travail
@@ -163,6 +275,10 @@ git merge main
 3. En cas de conflit, ne pas forcer : prévenir l'équipe.
 
 Messages de commit : courts, au présent, utiles (« Écran Comptes : liste et recherche »).
+
+## Logo et icône
+
+Le logo est dans `assets/images/logo.png`. L'icône Android a été générée avec `flutter_launcher_icons` (configuration à la fin de `pubspec.yaml`) : les fichiers générés sont dans `android/app/src/main/res/`. Seule P1 les régénère, avec `dart run flutter_launcher_icons`.
 
 ## Rappel des couleurs
 
@@ -180,4 +296,12 @@ Utilisation : `AppColors.primary`, `AppColors.present`, etc. (fichier `lib/core/
 
 ## Équipe
 
-Noms à compléter par l'équipe (P1 à P5).
+| Personne | Nom             | Rôle dans le projet                              | Version de Flutter / Dart |
+| -------- | --------------- | ------------------------------------------------ | ------------------------- |
+| P1       | `<à compléter>` | Socle, connexion, navigation                     | `<à compléter>`           |
+| P2       | `<à compléter>` | Espace administrateur                            | `<à compléter>`           |
+| P3       | `<à compléter>` | Enseignant : séances, appel manuel, réclamations | `<à compléter>`           |
+| P4       | `<à compléter>` | Enseignant : appel vocal (IA)                    | `<à compléter>`           |
+| P5       | `<à compléter>` | Espace étudiant, notifications, intégration      | `<à compléter>`           |
+
+Chacun complète sa ligne avec le résultat de `flutter --version`.

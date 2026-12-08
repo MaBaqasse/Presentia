@@ -12,6 +12,8 @@ import 'package:presentia/screens/enseignant/appel_vocal_screen.dart';
 import 'package:presentia/screens/enseignant/validation_appel_screen.dart';
 import 'package:presentia/screens/etudiant/mes_absences_screen.dart';
 import 'package:presentia/screens/etudiant/reclamation_form_screen.dart';
+import 'package:presentia/screens/admin/admin_shell.dart';
+import 'package:presentia/models/utilisateur.dart';
 
 class AppRoutes {
   static const login = '/login';
@@ -26,6 +28,25 @@ class AppRoutes {
   static const validationAppel = '/enseignant/validation-appel';
   static const mesAbsences = '/etudiant/mes-absences';
   static const reclamationForm = '/etudiant/reclamation-form';
+  static const adminHome = '/admin';
+
+    /// Ecran d'accueil de chaque role apres la connexion.
+  static String accueilPour(Role role) => switch (role) {
+        Role.admin => adminHome,
+        Role.enseignant => seances,
+        Role.etudiant => mesAbsences,
+      };
+
+    /// Lit l'argument de la route courante (voir la decision 1 du rapport).
+  /// A appeler dans build() ou didChangeDependencies(), jamais dans initState().
+  static T lireArgument<T>(BuildContext context) {
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    if (arg is T) return arg;
+    throw FlutterError(
+      'Cet ecran attend un argument de type $T mais a recu : $arg.\n'
+      'Ouvrez-le avec Navigator.pushNamed(context, route, arguments: ...).',
+    );
+  }
 
   static final Map<String, WidgetBuilder> routes = {
     login: (context) => const LoginScreen(),
@@ -40,5 +61,6 @@ class AppRoutes {
     validationAppel: (context) => const ValidationAppelScreen(),
     mesAbsences: (context) => const MesAbsencesScreen(),
     reclamationForm: (context) => const ReclamationFormScreen(),
+    adminHome: (context) => const AdminShell(),
   };
 }
