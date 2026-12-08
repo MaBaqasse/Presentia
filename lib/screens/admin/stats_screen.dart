@@ -69,6 +69,7 @@ class _StatsScreenState extends State<StatsScreen> {
   title: 'Statistiques',
   subtitle: 'Absences par module',
   showBackButton: false,
+  showLogout: true,
 ),
       body: SafeArea(
         child: ListView(

@@ -93,6 +93,7 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
   title: 'Affectations',
   subtitle: 'Enseignant, module et groupe',
   showBackButton: false,
+  showLogout: true,
 ),
       body: SafeArea(
         child: ListView(
