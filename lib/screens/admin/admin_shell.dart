@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/screens/admin/affectations_screen.dart';
@@ -10,6 +11,11 @@ import 'package:presentia/screens/admin/stats_screen.dart';
 /// la barre du bas reste fixe sur toutes les pages. Chaque onglet a son
 /// propre navigateur, donc le formulaire de compte s'ouvre dans l'onglet
 /// Comptes, sous la barre, sans la cacher.
+///
+/// Bouton Retour d'Android (voir [_retour]) :
+/// 1. ferme l'écran ouvert dans l'onglet courant ;
+/// 2. sinon, revient au premier onglet (Comptes) ;
+/// 3. sinon, quitte l'application.
 class AdminShell extends StatefulWidget {
   const AdminShell({super.key});
 
@@ -40,7 +46,7 @@ class _AdminShellState extends State<AdminShell> {
   Route<dynamic> _route(RouteSettings settings, int i) {
     if (settings.name == AppRoutes.compteForm) {
       return MaterialPageRoute(
-        settings: settings,
+        settings: settings, // transmet les arguments à l'écran
         builder: (_) => const CompteFormScreen(),
       );
     }
@@ -59,16 +65,24 @@ class _AdminShellState extends State<AdminShell> {
     }
   }
 
+  /// Gère le bouton Retour d'Android.
+  void _retour() {
+    final nav = _navigateurs[_index].currentState;
+    if (nav != null && nav.canPop()) {
+      nav.pop(); // 1. ferme l'écran ouvert dans l'onglet
+    } else if (_index != 0) {
+      setState(() => _index = 0); // 2. revient au premier onglet
+    } else {
+      SystemNavigator.pop(); // 3. quitte l'application
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        final nav = _navigateurs[_index].currentState;
-        if (nav != null && nav.canPop()) {
-          nav.pop();
-        }
+        if (!didPop) _retour();
       },
       child: Scaffold(
         body: IndexedStack(

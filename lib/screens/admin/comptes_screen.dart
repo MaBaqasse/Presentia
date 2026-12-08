@@ -126,10 +126,11 @@ class _ComptesScreenState extends State<ComptesScreen> {
 
     return Scaffold(
       appBar: const AdminAppBar(
-        title: 'Gestion des comptes',
-        subtitle: 'Étudiants et enseignants',
-        showBackButton: false,
-      ),
+  title: 'Gestion des comptes',
+  subtitle: 'Étudiants et enseignants',
+  showBackButton: false,
+  showLogout: true,
+),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _creer,
         icon: const Icon(Icons.person_add_alt_1),
