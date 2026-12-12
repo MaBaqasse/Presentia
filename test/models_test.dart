@@ -4,6 +4,8 @@ import 'package:presentia/data/mock_data.dart';
 import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/reclamation.dart';
 import 'package:presentia/models/seance.dart';
+import 'package:presentia/models/ligne_appel_vocal.dart';
+import 'package:presentia/models/utilisateur.dart';
 
 void main() {
   test('Seance : toMap puis fromMap redonne la même séance', () {
@@ -41,5 +43,37 @@ void main() {
       expect(absenceIds, contains(r.id));
     }
     expect(absenceIds.length, MockData.absences.length); // pas de doublon
+  });
+
+    test('Utilisateur : visageEnregistre, aller-retour et valeur par défaut', () {
+    final avec = MockData.etudiants.firstWhere((e) => e.id == 'u-etu1');
+    final sans = MockData.etudiants.firstWhere((e) => e.id == 'u-etu5');
+    expect(avec.visageEnregistre, true);
+    expect(sans.visageEnregistre, false);
+    expect(Utilisateur.fromMap(avec.id, avec.toMap()).visageEnregistre, true);
+
+    // Un ancien document sans le champ doit donner "faux".
+    final ancien = Utilisateur.fromMap('x', {
+      'nom': 'A', 'prenom': 'B', 'email': 'a@b.ma', 'role': 'etudiant',
+    });
+    expect(ancien.visageEnregistre, false);
+  });
+
+  test('Lignes d\'appel par visages : cohérentes avec les étudiants', () {
+    final etudiants = {for (final e in MockData.etudiants) e.id: e};
+    for (final l in MockData.lignesAppelVisage) {
+      expect(l.methode, Methode.visage);
+      expect(etudiants, contains(l.etudiantId));
+
+      final copie = LigneAppelVocal.fromMap(l.toMap());
+      expect(copie.etat, l.etat);
+      expect(copie.vues, l.vues);
+      expect(copie.methode, Methode.visage);
+
+      if (l.etat == EtatLigne.sansPhoto) {
+        expect(l.statut, isNull); // aucune proposition
+        expect(etudiants[l.etudiantId]!.visageEnregistre, false);
+      }
+    }
   });
 }
