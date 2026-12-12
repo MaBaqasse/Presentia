@@ -89,7 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Faites l’appel avec votre voix.',
+                      'L’appel intelligent, par la voix ou le visage.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppColors.neutral),
                     ),

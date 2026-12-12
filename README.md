@@ -1,6 +1,6 @@
 # Présentia
 
-> **Faites l'appel avec votre voix.**
+> **L’appel intelligent, par la voix ou le visage.**
 
 Application mobile Flutter de gestion des absences, avec appel vocal assisté par intelligence artificielle.
 Projet du module **Développement Mobile** (équipe de 5 personnes).
