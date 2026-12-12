@@ -1,6 +1,6 @@
 enum StatutAbsence { present, absent, annulee }
 
-enum Methode { manuelle, vocale }
+enum Methode { manuelle, vocale, visage }
 
 class Absence {
   final String id; // idSeance_idEtudiant

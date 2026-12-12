@@ -9,6 +9,7 @@ class Utilisateur {
   final String? groupeId; // seulement pour les étudiants
   final bool actif;
   final String? tokenFcm; // semaine 2 (notifications)
+  final bool visageEnregistre; // étudiants : une empreinte de visage existe
 
   const Utilisateur({
     required this.id,
@@ -19,11 +20,12 @@ class Utilisateur {
     this.groupeId,
     this.actif = true,
     this.tokenFcm,
+    this.visageEnregistre = false,
   });
 
   String get nomComplet => '$nom $prenom';
 
-  Utilisateur copyWith({bool? actif}) {
+  Utilisateur copyWith({bool? actif, bool? visageEnregistre}) {
     return Utilisateur(
       id: id,
       nom: nom,
@@ -33,6 +35,7 @@ class Utilisateur {
       groupeId: groupeId,
       actif: actif ?? this.actif,
       tokenFcm: tokenFcm,
+      visageEnregistre: visageEnregistre ?? this.visageEnregistre,
     );
   }
 
@@ -45,6 +48,7 @@ class Utilisateur {
       'groupeId': groupeId,
       'actif': actif,
       'tokenFcm': tokenFcm,
+      'visageEnregistre': visageEnregistre,
     };
   }
 
@@ -58,6 +62,7 @@ class Utilisateur {
       groupeId: map['groupeId'] as String?,
       actif: map['actif'] as bool? ?? true,
       tokenFcm: map['tokenFcm'] as String?,
+      visageEnregistre: map['visageEnregistre'] as bool? ?? false,
     );
   }
 }
