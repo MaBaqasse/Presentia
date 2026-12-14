@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1073318413914",
+    "project_id": "presentia-92858",
+    "storage_bucket": "presentia-92858.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1073318413914:android:9fc6a9cf00c9f615f87a63",
+        "android_client_info": {
+          "package_name": "com.presentia.presentia"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSctzcGvI9OtBkZuxR_R8yIEMlwyvCQpg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
