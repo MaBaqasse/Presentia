@@ -1,0 +1,133 @@
+﻿import os
+import secrets
+import string
+
+import firebase_admin
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from firebase_admin import auth, credentials, firestore
+
+from verif_visage import ErreurPhoto, verifier_photo
+
+# Quand P1 livre visage_service.py, l'empreinte réelle est calculée et stockée.
+try:
+    from visage_service import PhotoRefusee, empreinte_inscription
+except ImportError:
+    empreinte_inscription = None
+    PhotoRefusee = ErreurPhoto
+
+CLE = os.environ.get("FIREBASE_CLE", "cle-firebase.json")  # hors Git
+COL_UTILISATEURS = "utilisateurs"  # À ADAPTER
+COL_VISAGES = "visages"
+ROLES = {"etudiant", "enseignant", "admin"}  # À ADAPTER
+
+router = APIRouter(prefix="/comptes")
+
+
+def _db():
+    """Initialise Firebase au premier besoin (verifier-photo marche sans clé)."""
+    if not firebase_admin._apps:
+        firebase_admin.initialize_app(credentials.Certificate(CLE))
+    return firestore.client()
+
+
+def admin_requis(authorization: str | None = Header(None)):
+    """Seul un administrateur connecté peut gérer les comptes."""
+    if os.environ.get("PRESENTIA_SANS_AUTH") == "1":  # tests dans /docs uniquement
+        return "dev"
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Connexion requise.")
+    try:
+        _db()
+        uid = auth.verify_id_token(authorization[7:])["uid"]
+    except Exception:
+        raise HTTPException(401, "Session invalide.")
+    doc = _db().collection(COL_UTILISATEURS).document(uid).get()
+    if not doc.exists or doc.to_dict().get("role") != "admin":
+        raise HTTPException(403, "Réservé à l'administrateur.")
+    return uid
+
+
+def _mot_de_passe() -> str:
+    alphabet = string.ascii_letters + string.digits
+    return "".join(secrets.choice(alphabet) for _ in range(10))
+
+
+def _empreinte(octets: bytes):
+    """Vérifie la photo. Renvoie l'empreinte si visage_service existe, sinon None."""
+    try:
+        if empreinte_inscription is not None:
+            return empreinte_inscription(octets)
+        verifier_photo(octets)
+        return None
+    except (ErreurPhoto, PhotoRefusee) as e:
+        raise HTTPException(422, detail=str(getattr(e, "message", e)))
+
+
+@router.post("/verifier-photo")
+async def verifier(photo: UploadFile = File(...)):
+    _empreinte(await photo.read())
+    return {"ok": True}
+
+
+@router.post("/creer")
+async def creer(
+    prenom: str = Form(...),
+    nom: str = Form(...),
+    email: str = Form(...),
+    role: str = Form(...),
+    photo: UploadFile | None = File(None),
+    _=Depends(admin_requis),
+):
+    if role not in ROLES:
+        raise HTTPException(422, "Rôle inconnu.")
+    octets = await photo.read() if photo else b""
+    if role == "etudiant" and not octets:
+        raise HTTPException(422, "Une photo du visage est obligatoire pour un étudiant.")
+    empreinte = _empreinte(octets) if octets else None
+
+    db = _db()
+    mdp = _mot_de_passe()
+    try:
+        user = auth.create_user(
+            email=email, password=mdp, display_name=f"{prenom} {nom}"
+        )
+    except auth.EmailAlreadyExistsError:
+        raise HTTPException(409, "Cette adresse e-mail est déjà utilisée.")
+
+    try:
+        db.collection(COL_UTILISATEURS).document(user.uid).set({
+            "prenom": prenom, "nom": nom, "email": email, "role": role,
+            "actif": True, "visageEnregistre": empreinte is not None,  # À ADAPTER
+        })
+        if empreinte is not None:
+            db.collection(COL_VISAGES).document(user.uid).set({
+                "empreinte": empreinte,
+                "date": firestore.SERVER_TIMESTAMP,
+            })
+    except Exception:
+        auth.delete_user(user.uid)  # pas de compte à moitié créé
+        raise HTTPException(500, "Création impossible, réessayez.")
+
+    # Le mot de passe n'est renvoyé qu'une fois, à l'administrateur.
+    return {"id": user.uid, "motDePasse": mdp}
+
+
+@router.post("/{uid}/desactiver")
+def desactiver(uid: str, _=Depends(admin_requis)):
+    auth.update_user(uid, disabled=True)
+    _db().collection(COL_UTILISATEURS).document(uid).update({"actif": False})
+    return {"ok": True}
+
+
+@router.post("/{uid}/reactiver")
+def reactiver(uid: str, _=Depends(admin_requis)):
+    auth.update_user(uid, disabled=False)
+    _db().collection(COL_UTILISATEURS).document(uid).update({"actif": True})
+    return {"ok": True}
+
+
+@router.post("/{uid}/reinitialiser")
+def reinitialiser(uid: str, _=Depends(admin_requis)):
+    mdp = _mot_de_passe()
+    auth.update_user(uid, password=mdp)
+    return {"motDePasse": mdp}
