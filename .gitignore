@@ -46,3 +46,15 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Backend et IA
+backend/models/
+donnees_test/
+venv/
+.venv/
+__pycache__/
+.env
+
+# Secrets : ne JAMAIS versionner
+serviceAccountKey.json
+*firebase-adminsdk*.json
