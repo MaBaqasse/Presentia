@@ -7,6 +7,7 @@ import 'package:presentia/core/widgets/status_chip.dart';
 import 'package:presentia/data/mock_data.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/screens/admin/admin_app_bar.dart';
+import 'package:presentia/screens/admin/avatar_compte.dart';
 
 /// Écran 2 : Gestion des comptes (espace administrateur).
 /// Semaine 1 : données factices (MockData). Semaine 2 : Firestore + API comptes.py.
@@ -126,11 +127,11 @@ class _ComptesScreenState extends State<ComptesScreen> {
 
     return Scaffold(
       appBar: const AdminAppBar(
-  title: 'Gestion des comptes',
-  subtitle: 'Étudiants et enseignants',
-  showBackButton: false,
-  showLogout: true,
-),
+        title: 'Gestion des comptes',
+        subtitle: 'Étudiants et enseignants',
+        showBackButton: false,
+        showLogout: true,
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _creer,
         icon: const Icon(Icons.person_add_alt_1),
@@ -291,6 +292,32 @@ class _ComptesScreenState extends State<ComptesScreen> {
     );
   }
 
+  /// Pastille « Visage » / « Sans photo » pour les étudiants.
+  Widget _pastilleVisage(Utilisateur u) {
+    final ok = u.visageEnregistre;
+    final couleur = ok ? AppColors.present : AppColors.neutral;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: couleur.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(ok ? Icons.face : Icons.no_photography_outlined,
+              size: 14, color: couleur),
+          const SizedBox(width: 4),
+          Text(
+            ok ? 'Visage' : 'Sans photo',
+            style: TextStyle(
+                fontSize: 12, fontWeight: FontWeight.w600, color: couleur),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _carte(Utilisateur u) {
     final couleur = u.actif ? AppColors.primary : AppColors.neutral;
 
@@ -301,13 +328,10 @@ class _ComptesScreenState extends State<ComptesScreen> {
         padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: couleur.withValues(alpha: 0.15),
-              child: Text(
-                _initiales(u),
-                style: TextStyle(fontWeight: FontWeight.w700, color: couleur),
-              ),
+            AvatarCompte(
+              utilisateur: u,
+              initiales: _initiales(u),
+              couleur: couleur,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -340,6 +364,11 @@ class _ComptesScreenState extends State<ComptesScreen> {
                         style: const TextStyle(
                             fontSize: 12, color: AppColors.neutral),
                       ),
+                    ),
+                  if (u.role == Role.etudiant)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: _pastilleVisage(u),
                     ),
                   if (!u.actif)
                     const Padding(
