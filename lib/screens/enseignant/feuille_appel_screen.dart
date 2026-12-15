@@ -145,13 +145,12 @@ class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: CustomButton(
-                  label: 'Caméra',
-                  icon: Icons.photo_camera,
-                  outlined: true,
-                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('Appel par caméra : bientôt disponible')),
-                  ),
+                  label: 'Visages',
+                  icon: Icons.face,
+                  color: AppColors.accent,
+                  onPressed: () => Navigator.pushNamed(
+                      context, AppRoutes.appelVisage,
+                      arguments: seanceId),
                 ),
               ),
             ]),
