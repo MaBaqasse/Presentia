@@ -54,8 +54,10 @@ venv/
 .venv/
 __pycache__/
 .env
-
+nettete_mesures.csv
 # Secrets : ne JAMAIS versionner
 serviceAccountKey.json
 *firebase-adminsdk*.json
 backend/cle-firebase.json
+*.mp4
+empreintes_locales.json

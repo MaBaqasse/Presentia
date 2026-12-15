@@ -9,3 +9,8 @@ scikit-learn
 
 # Tests
 pytest
+
+fastapi
+uvicorn
+python-multipart
+httpx
