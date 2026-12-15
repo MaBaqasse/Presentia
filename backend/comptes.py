@@ -16,9 +16,9 @@ except ImportError:
     PhotoRefusee = ErreurPhoto
 
 CLE = os.environ.get("FIREBASE_CLE", "cle-firebase.json")  # hors Git
-COL_UTILISATEURS = "utilisateurs"  # À ADAPTER
+COL_UTILISATEURS = "utilisateurs"
 COL_VISAGES = "visages"
-ROLES = {"etudiant", "enseignant", "admin"}  # À ADAPTER
+ROLES = {"etudiant", "enseignant"}  # l'admin n'est pas créé depuis l'app
 
 router = APIRouter(prefix="/comptes")
 
@@ -33,15 +33,16 @@ def _db():
 def admin_requis(authorization: str | None = Header(None)):
     """Seul un administrateur connecté peut gérer les comptes."""
     if os.environ.get("PRESENTIA_SANS_AUTH") == "1":  # tests dans /docs uniquement
+        _db()
         return "dev"
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Connexion requise.")
     try:
-        _db()
+        db = _db()
         uid = auth.verify_id_token(authorization[7:])["uid"]
     except Exception:
         raise HTTPException(401, "Session invalide.")
-    doc = _db().collection(COL_UTILISATEURS).document(uid).get()
+    doc = db.collection(COL_UTILISATEURS).document(uid).get()
     if not doc.exists or doc.to_dict().get("role") != "admin":
         raise HTTPException(403, "Réservé à l'administrateur.")
     return uid
@@ -75,6 +76,7 @@ async def creer(
     nom: str = Form(...),
     email: str = Form(...),
     role: str = Form(...),
+    groupe_id: str | None = Form(None),
     photo: UploadFile | None = File(None),
     _=Depends(admin_requis),
 ):
@@ -93,15 +95,24 @@ async def creer(
         )
     except auth.EmailAlreadyExistsError:
         raise HTTPException(409, "Cette adresse e-mail est déjà utilisée.")
+    except ValueError as e:  # e-mail mal formé
+        raise HTTPException(422, str(e))
 
     try:
         db.collection(COL_UTILISATEURS).document(user.uid).set({
-            "prenom": prenom, "nom": nom, "email": email, "role": role,
-            "actif": True, "visageEnregistre": empreinte is not None,  # À ADAPTER
+            "prenom": prenom,
+            "nom": nom,
+            "email": email,
+            "role": role,
+            "groupeId": groupe_id if role == "etudiant" else None,
+            "actif": True,
+            "tokenFcm": None,
+            "visageEnregistre": empreinte is not None,
         })
         if empreinte is not None:
             db.collection(COL_VISAGES).document(user.uid).set({
                 "empreinte": empreinte,
+                "modele": "sface",
                 "date": firestore.SERVER_TIMESTAMP,
             })
     except Exception:
@@ -109,25 +120,72 @@ async def creer(
         raise HTTPException(500, "Création impossible, réessayez.")
 
     # Le mot de passe n'est renvoyé qu'une fois, à l'administrateur.
-    return {"id": user.uid, "motDePasse": mdp}
+    return {
+        "id": user.uid,
+        "motDePasse": mdp,
+        "visageEnregistre": empreinte is not None,
+    }
+
+
+@router.post("/{uid}/modifier")
+async def modifier(
+    uid: str,
+    prenom: str = Form(...),
+    nom: str = Form(...),
+    groupe_id: str | None = Form(None),
+    retirer_photo: bool = Form(False),
+    photo: UploadFile | None = File(None),
+    _=Depends(admin_requis),
+):
+    db = _db()
+    ref = db.collection(COL_UTILISATEURS).document(uid)
+    doc = ref.get()
+    if not doc.exists:
+        raise HTTPException(404, "Compte introuvable.")
+    role = doc.to_dict().get("role")
+
+    champs = {"prenom": prenom.strip(), "nom": nom.strip()}
+    if role == "etudiant":
+        champs["groupeId"] = groupe_id
+
+    octets = await photo.read() if photo else b""
+    if role == "etudiant" and octets:
+        empreinte = _empreinte(octets)  # lève 422 si la photo est refusée
+        if empreinte is not None:
+            db.collection(COL_VISAGES).document(uid).set({
+                "empreinte": empreinte,
+                "modele": "sface",
+                "date": firestore.SERVER_TIMESTAMP,
+            })
+            champs["visageEnregistre"] = True
+    elif role == "etudiant" and retirer_photo:
+        db.collection(COL_VISAGES).document(uid).delete()
+        champs["visageEnregistre"] = False
+
+    ref.update(champs)
+    auth.update_user(uid, display_name=f"{champs['prenom']} {champs['nom']}")
+    return {"ok": True, "visageEnregistre": champs.get("visageEnregistre")}
 
 
 @router.post("/{uid}/desactiver")
 def desactiver(uid: str, _=Depends(admin_requis)):
+    db = _db()
     auth.update_user(uid, disabled=True)
-    _db().collection(COL_UTILISATEURS).document(uid).update({"actif": False})
+    db.collection(COL_UTILISATEURS).document(uid).update({"actif": False})
     return {"ok": True}
 
 
 @router.post("/{uid}/reactiver")
 def reactiver(uid: str, _=Depends(admin_requis)):
+    db = _db()
     auth.update_user(uid, disabled=False)
-    _db().collection(COL_UTILISATEURS).document(uid).update({"actif": True})
+    db.collection(COL_UTILISATEURS).document(uid).update({"actif": True})
     return {"ok": True}
 
 
 @router.post("/{uid}/reinitialiser")
 def reinitialiser(uid: str, _=Depends(admin_requis)):
+    _db()
     mdp = _mot_de_passe()
     auth.update_user(uid, password=mdp)
     return {"motDePasse": mdp}

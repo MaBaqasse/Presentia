@@ -23,7 +23,8 @@ class AvatarCompte extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final photo = PhotoCache.de(utilisateur.id);
-    final badge = utilisateur.role == Role.etudiant && photo != null;
+    final badge =
+        utilisateur.role == Role.etudiant && utilisateur.visageEnregistre;
 
     return SizedBox(
       width: radius * 2 + 6,

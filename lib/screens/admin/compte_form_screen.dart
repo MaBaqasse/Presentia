@@ -7,16 +7,17 @@ import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/theme/app_theme.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
-import 'package:presentia/data/mock_data.dart';
+import 'package:presentia/models/groupe.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/screens/admin/admin_app_bar.dart';
+import 'package:presentia/screens/admin/dialogue_mot_de_passe.dart';
 import 'package:presentia/screens/admin/photo_cache.dart';
 import 'package:presentia/services/comptes_api.dart';
+import 'package:presentia/services/firestore_service.dart';
 
 /// Écran 3 : Création d'un compte (et modification, si on lui passe un
 /// Utilisateur en arguments de la route). Renvoie l'Utilisateur à l'écran
 /// précédent avec Navigator.pop.
-/// Semaine 2 : l'appel à l'API comptes.py remplacera ce retour local.
 class CompteFormScreen extends StatefulWidget {
   const CompteFormScreen({super.key});
 
@@ -35,6 +36,9 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
   Utilisateur? _existant;
   bool _initialise = false;
 
+  List<Groupe> _groupes = [];
+  bool _groupesCharges = false;
+
   final _picker = ImagePicker();
   XFile? _photo;
   Uint8List? _photoOctets;
@@ -42,6 +46,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
   bool _erreurPhoto = false;
   String? _erreurServeur;
   bool _verification = false;
+  bool _envoi = false;
 
   bool get _modification => _existant != null;
 
@@ -49,7 +54,23 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
       _photoOctets != null ||
       (_existant != null &&
           !_retirerExistante &&
-          _existant!.visageEnregistre);
+          (_existant!.visageEnregistre ||
+              PhotoCache.de(_existant!.id) != null));
+
+  @override
+  void initState() {
+    super.initState();
+    FirestoreService.groupes().then((g) {
+      if (mounted) {
+        setState(() {
+          _groupes = g;
+          _groupesCharges = true;
+        });
+      }
+    }).catchError((_) {
+      if (mounted) setState(() => _groupesCharges = true);
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -79,8 +100,6 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
   // Validateurs
   // ---------------------------------------------------------------------------
 
-  /// Valide un nom ou un prénom : obligatoire, 2 à 50 caractères,
-  /// lettres (latines accentuées ou arabes), espaces, tirets et apostrophes.
   String? _validerNom(String? v) {
     final t = v?.trim() ?? '';
     if (t.isEmpty) return 'Champ obligatoire';
@@ -92,8 +111,6 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
     return null;
   }
 
-  /// Valide une adresse e-mail : obligatoire, longueur max 254,
-  /// format `local@domaine.tld`.
   String? _validerEmail(String? v) {
     final t = v?.trim() ?? '';
     if (t.isEmpty) return 'Champ obligatoire';
@@ -104,40 +121,93 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
     return null;
   }
 
-  /// Valide l'e-mail puis vérifie son unicité (hors modification).
-  String? _emailUnique(String? v) {
-    final erreur = _validerEmail(v);
-    if (erreur != null) return erreur;
-    if (_modification) return null;
-    final t = v!.trim().toLowerCase();
-    final existe = MockData.utilisateurs.any((u) => u.email.toLowerCase() == t);
-    return existe ? 'Cet e-mail est déjà utilisé' : null;
-  }
+  /// Le serveur répond 409 si l'e-mail existe déjà : on ne vérifie plus MockData.
+  String? _emailUnique(String? v) => _validerEmail(v);
 
-  void _enregistrer() {
-    if (_verification) return;
+  Future<void> _enregistrer() async {
+    if (_verification || _envoi) return;
     final formOk = _formKey.currentState!.validate();
     final photoOk = _role != Role.etudiant || _aUnePhoto;
     if (!photoOk) setState(() => _erreurPhoto = true);
     if (!formOk || !photoOk) return;
-    final utilisateur = Utilisateur(
-      id: _existant?.id ?? 'u-${DateTime.now().millisecondsSinceEpoch}',
-      nom: _nomCtrl.text.trim(),
-      prenom: _prenomCtrl.text.trim(),
-      email: _emailCtrl.text.trim().toLowerCase(),
-      role: _role,
-      groupeId: _role == Role.etudiant ? _groupeId : null,
-      actif: _existant?.actif ?? true,
-      tokenFcm: _existant?.tokenFcm,
-      visageEnregistre: _photoOctets != null ||
-          (!_retirerExistante && (_existant?.visageEnregistre ?? false)),
-    );
-    if (_photoOctets != null) {
-      PhotoCache.definir(utilisateur.id, _photoOctets!);
-    } else if (_retirerExistante) {
-      PhotoCache.retirer(utilisateur.id);
+
+    final nom = _nomCtrl.text.trim();
+    final prenom = _prenomCtrl.text.trim();
+    final email = _emailCtrl.text.trim().toLowerCase();
+    final groupe = _role == Role.etudiant ? _groupeId : null;
+
+    if (_modification) {
+      setState(() => _envoi = true);
+      try {
+        await ComptesApi.modifier(
+          uid: _existant!.id,
+          prenom: prenom,
+          nom: nom,
+          groupeId: groupe,
+          photo: _photoOctets,
+          retirerPhoto: _retirerExistante,
+        );
+        if (!mounted) return;
+        final u = Utilisateur(
+          id: _existant!.id,
+          nom: nom,
+          prenom: prenom,
+          email: _existant!.email,
+          role: _role,
+          groupeId: groupe,
+          actif: _existant!.actif,
+          tokenFcm: _existant!.tokenFcm,
+          visageEnregistre: _photoOctets != null ||
+              (!_retirerExistante && _existant!.visageEnregistre),
+        );
+        if (_photoOctets != null) {
+          PhotoCache.definir(u.id, _photoOctets!);
+        } else if (_retirerExistante) {
+          PhotoCache.retirer(u.id);
+        }
+        Navigator.pop(context, u);
+      } on ComptesException catch (e) {
+        if (!mounted) return;
+        setState(() => _envoi = false);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
     }
-    Navigator.pop(context, utilisateur);
+
+    setState(() => _envoi = true);
+    try {
+      final res = await ComptesApi.creer(
+        prenom: prenom,
+        nom: nom,
+        email: email,
+        role: _role.name,
+        groupeId: groupe,
+        photo: _photoOctets,
+      );
+      if (!mounted) return;
+      final u = Utilisateur(
+        id: res.id,
+        nom: nom,
+        prenom: prenom,
+        email: email,
+        role: _role,
+        groupeId: groupe,
+        visageEnregistre: res.visageEnregistre,
+      );
+      if (_photoOctets != null) PhotoCache.definir(u.id, _photoOctets!);
+      await afficherMotDePasse(context,
+          titre: 'Compte créé', email: email, motDePasse: res.motDePasse);
+      if (!mounted) return;
+      Navigator.pop(context, u);
+    } on ComptesException catch (e) {
+      if (!mounted) return;
+      setState(() => _envoi = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -450,6 +520,9 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final groupeValide =
+        _groupes.any((g) => g.id == _groupeId) ? _groupeId : null;
+
     return Scaffold(
       appBar: AdminAppBar(
         title: _modification ? 'Modifier le compte' : 'Création d’un compte',
@@ -512,21 +585,58 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                             ),
                             if (_role == Role.etudiant) ...[
                               const SizedBox(height: 14),
-                              DropdownButtonFormField<String>(
-                                initialValue: _groupeId,
-                                decoration: const InputDecoration(
-                                  labelText: 'Groupe',
-                                  prefixIcon: Icon(Icons.groups_outlined),
+                              if (!_groupesCharges)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  child: LinearProgressIndicator(),
+                                )
+                              else if (_groupes.isEmpty)
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.absent
+                                        .withValues(alpha: 0.08),
+                                    borderRadius:
+                                        BorderRadius.circular(AppTheme.radius),
+                                    border: Border.all(
+                                      color: AppColors.absent
+                                          .withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    children: [
+                                      Icon(Icons.error_outline,
+                                          size: 20, color: AppColors.absent),
+                                      SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          'Aucun groupe disponible. '
+                                          'Vérifiez la connexion ou demandez '
+                                          'à l\'administrateur de créer des groupes.',
+                                          style: TextStyle(fontSize: 13),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else
+                                DropdownButtonFormField<String>(
+                                  initialValue: groupeValide,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Groupe',
+                                    prefixIcon: Icon(Icons.groups_outlined),
+                                  ),
+                                  items: [
+                                    for (final g in _groupes)
+                                      DropdownMenuItem(
+                                          value: g.id, child: Text(g.nom)),
+                                  ],
+                                  onChanged: (v) =>
+                                      setState(() => _groupeId = v),
+                                  validator: (v) => v == null
+                                      ? 'Choisissez un groupe'
+                                      : null,
                                 ),
-                                items: [
-                                  for (final g in MockData.groupes)
-                                    DropdownMenuItem(
-                                        value: g.id, child: Text(g.nom)),
-                                ],
-                                onChanged: (v) => _groupeId = v,
-                                validator: (v) =>
-                                    v == null ? 'Choisissez un groupe' : null,
-                              ),
                             ],
                           ],
                         ),
@@ -557,7 +667,11 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                     ],
                     const SizedBox(height: 24),
                     CustomButton(
-                      label: _modification ? 'Enregistrer' : 'Créer le compte',
+                      label: _envoi
+                          ? 'Création…'
+                          : (_modification
+                              ? 'Enregistrer'
+                              : 'Créer le compte'),
                       onPressed: _enregistrer,
                     ),
                   ],
