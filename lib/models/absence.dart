@@ -1,3 +1,5 @@
+import 'package:presentia/models/convertisseur_date.dart';
+
 enum StatutAbsence { present, absent, annulee }
 
 enum Methode { manuelle, vocale, visage }
@@ -58,7 +60,7 @@ class Absence {
       'etudiantId': etudiantId,
       'statut': statut.name,
       'methode': methode.name,
-      'date': date.toIso8601String(),
+      'date': ecrireDate(date),
     };
   }
 
@@ -69,7 +71,7 @@ class Absence {
       etudiantId: map['etudiantId'] as String,
       statut: StatutAbsence.values.byName(map['statut'] as String),
       methode: Methode.values.byName(map['methode'] as String),
-      date: DateTime.parse(map['date'] as String),
+      date: lireDate(map['date']),
     );
   }
 }
