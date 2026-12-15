@@ -58,3 +58,4 @@ __pycache__/
 # Secrets : ne JAMAIS versionner
 serviceAccountKey.json
 *firebase-adminsdk*.json
+backend/cle-firebase.json
