@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:presentia/data/mock_data.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/services/auth_service.dart';
+import 'package:presentia/services/firebase_auth_service.dart';
 
 void main() {
   test('Connexion reussie pour chaque role', () async {
@@ -50,5 +51,15 @@ void main() {
     auth.seDeconnecter();
     expect(auth.estConnecte, false);
     expect(auth.utilisateur, isNull);
+  });
+
+    test('Firebase : messages d\'erreur, sans révéler quel e-mail existe', () {
+    final inconnu = FirebaseAuthService.messagePourCode('user-not-found');
+    final mauvais = FirebaseAuthService.messagePourCode('wrong-password');
+    final identifiants = FirebaseAuthService.messagePourCode('invalid-credential');
+    expect(inconnu, mauvais);
+    expect(inconnu, identifiants);
+    expect(FirebaseAuthService.messagePourCode('user-disabled'), contains('désactivé'));
+    expect(FirebaseAuthService.messagePourCode('network-request-failed'), contains('réseau'));
   });
 }
