@@ -125,6 +125,19 @@ presentia/
         +-- etudiant/             Mes absences, Nouvelle réclamation
 ```
 
+## Se connecter à l'application
+
+La connexion utilise Firebase Authentication. Le rôle (admin, enseignant, étudiant) est lu dans le
+document `utilisateurs/{uid}` de Firestore. Les identifiants sont créés par l'administrateur dans
+l'application : demandez-les à P1, ne les écrivez jamais dans le dépôt.
+
+Pour travailler hors ligne avec des comptes de test, lancez en mode debug :
+
+    flutter run --dart-define=AUTH_SIMULEE=true
+
+Comptes simulés (mot de passe `123456`) : `admin@univ.ma`, `enseignant1@univ.ma`, `etudiant1@univ.ma`.
+Cette option est ignorée dans une version installée (release).
+
 ## Qui fait quoi (semaine 1)
 
 | Personne | Écrans                                                               | Dossier                                                   |
