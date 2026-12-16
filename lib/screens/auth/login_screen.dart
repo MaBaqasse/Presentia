@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -163,17 +162,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppColors.neutral, fontSize: 13),
                     ),
-                    // Aide pour l'equipe : visible seulement en mode debug.
-                    // A retirer en semaine 2, avec Firebase.
-                    if (kDebugMode) ...[
-                      const SizedBox(height: 24),
-                      const Text(
-                        'Comptes de test (mot de passe 123456) :\n'
-                        'admin@univ.ma · enseignant1@univ.ma · etudiant1@univ.ma',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.neutral, fontSize: 12),
-                      ),
-                    ],
                   ],
                 ),
               ),
