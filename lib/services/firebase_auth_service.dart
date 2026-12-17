@@ -105,4 +105,21 @@ class FirebaseAuthService extends AuthService {
       // Pas de réseau, par exemple : on reste sur l'écran de connexion.
     }
   }
+
+  @override
+  Future<void> envoyerReinitialisation(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'network-request-failed':
+        case 'too-many-requests':
+          throw AuthException(messagePourCode(e.code));
+        default:
+          // user-not-found, invalid-email... : on ne dit rien,
+          // pour ne pas révéler quels e-mails existent.
+          return;
+      }
+    }
+  }
 }

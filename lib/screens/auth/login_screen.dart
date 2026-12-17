@@ -156,6 +156,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       isLoading: _chargement,
                       onPressed: _seConnecter,
                     ),
+                    const SizedBox(height: 4),
+                    TextButton(
+                      onPressed: _chargement
+                          ? null
+                          : () => Navigator.pushNamed(
+                              context, AppRoutes.motDePasseOublie),
+                      child: const Text('Mot de passe oublié ?'),
+                    ),
                     const SizedBox(height: 12),
                     const Text(
                       'Rôle détecté automatiquement',
