@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/affectation.dart';
 import 'package:presentia/models/groupe.dart';
 import 'package:presentia/models/module.dart';
+import 'package:presentia/models/seance.dart';
 import 'package:presentia/models/utilisateur.dart';
 
 /// Accès à Firestore (lecture directe pour l'admin).
@@ -80,4 +82,16 @@ class FirestoreService {
 
   static Future<void> supprimerAffectation(String id) =>
       _db.collection('affectations').doc(id).delete();
+
+  // ---------- Séances et absences (lecture admin, pour les statistiques) ----------
+
+  static Stream<List<Seance>> seances() =>
+      _db.collection('seances').snapshots().map(
+            (s) => _convertir(s, Seance.fromMap),
+          );
+
+  static Stream<List<Absence>> absences() =>
+      _db.collection('absences').snapshots().map(
+            (s) => _convertir(s, Absence.fromMap),
+          );
 }

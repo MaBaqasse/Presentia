@@ -53,11 +53,15 @@ def _mot_de_passe() -> str:
     return "".join(secrets.choice(alphabet) for _ in range(10))
 
 
-def _empreinte(octets: bytes):
-    """Vérifie la photo. Renvoie l'empreinte si visage_service existe, sinon None."""
+def _empreinte(octets: bytes, seuil_nettete=None):
+    """Vérifie la photo. Renvoie l'empreinte si visage_service existe, sinon None.
+    seuil_nettete : réservé aux scripts (importer_visages.py). Aucune route
+    de l'API ne le transmet (contrat : seuil par défaut de P1)."""
     try:
         if empreinte_inscription is not None:
-            return empreinte_inscription(octets)
+            if seuil_nettete is None:
+                return empreinte_inscription(octets)
+            return empreinte_inscription(octets, seuil_nettete=seuil_nettete)
         verifier_photo(octets)
         return None
     except (ErreurPhoto, PhotoRefusee) as e:
@@ -133,10 +137,11 @@ async def modifier(
     prenom: str = Form(...),
     nom: str = Form(...),
     groupe_id: str | None = Form(None),
-    retirer_photo: bool = Form(False),
     photo: UploadFile | None = File(None),
     _=Depends(admin_requis),
 ):
+    """Sans nouvelle photo, l'empreinte actuelle est conservée.
+    Il n'existe pas de suppression de photo : elle est obligatoire."""
     db = _db()
     ref = db.collection(COL_UTILISATEURS).document(uid)
     doc = ref.get()
@@ -158,9 +163,6 @@ async def modifier(
                 "date": firestore.SERVER_TIMESTAMP,
             })
             champs["visageEnregistre"] = True
-    elif role == "etudiant" and retirer_photo:
-        db.collection(COL_VISAGES).document(uid).delete()
-        champs["visageEnregistre"] = False
 
     ref.update(champs)
     auth.update_user(uid, display_name=f"{champs['prenom']} {champs['nom']}")

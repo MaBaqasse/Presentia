@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:presentia/core/config/app_config.dart';
 
@@ -22,13 +23,23 @@ class ResultatCreation {
 class ComptesApi {
   static String get _base => AppConfig.apiBaseUrl;
 
-  /// À renseigner quand P1 aura branché Firebase Auth :
-  /// ComptesApi.fournisseurJeton = () => FirebaseAuth.instance.currentUser?.getIdToken();
+  /// Optionnel : permet de remplacer la source du jeton (tests).
+  /// Par défaut, on utilise le jeton de l'utilisateur Firebase connecté.
   /// Sans jeton, le serveur n'accepte que le mode test (PRESENTIA_SANS_AUTH=1).
   static Future<String?> Function()? fournisseurJeton;
 
+  static Future<String?> _jeton() async {
+    final fournisseur = fournisseurJeton;
+    if (fournisseur != null) return fournisseur();
+    try {
+      return await FirebaseAuth.instance.currentUser?.getIdToken();
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<Map<String, String>> _entetes() async {
-    final jeton = await fournisseurJeton?.call();
+    final jeton = await _jeton();
     return {if (jeton != null) 'Authorization': 'Bearer $jeton'};
   }
 
@@ -66,9 +77,11 @@ class ComptesApi {
   /// Renvoie null si la photo est valide, sinon le message d'erreur.
   static Future<String?> verifierPhoto(Uint8List octets) async {
     try {
+      final entetes = await _entetes();
       final rep = await _appeler(() async {
         final req = http.MultipartRequest(
             'POST', Uri.parse('$_base/comptes/verifier-photo'))
+          ..headers.addAll(entetes)
           ..files.add(http.MultipartFile.fromBytes('photo', octets,
               filename: 'photo.jpg'));
         return http.Response.fromStream(await req.send());
@@ -117,7 +130,6 @@ class ComptesApi {
     required String nom,
     String? groupeId,
     Uint8List? photo,
-    bool retirerPhoto = false,
   }) async {
     final entetes = await _entetes();
     final rep = await _appeler(() async {
@@ -128,7 +140,6 @@ class ComptesApi {
           'prenom': prenom,
           'nom': nom,
           'groupe_id': ?groupeId,
-          'retirer_photo': retirerPhoto.toString(),
         });
       if (photo != null) {
         req.files.add(http.MultipartFile.fromBytes('photo', photo,
