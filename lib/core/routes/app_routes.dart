@@ -16,6 +16,7 @@ import 'package:presentia/screens/admin/admin_shell.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/screens/enseignant/enseignant_shell.dart';
 import 'package:presentia/screens/enseignant/appel_visage_screen.dart';
+import 'package:presentia/screens/auth/mot_de_passe_oublie_screen.dart';
 
 class AppRoutes {
   static const login = '/login';
@@ -33,6 +34,7 @@ class AppRoutes {
   static const adminHome = '/admin';
   static const enseignantHome = '/enseignant';
   static const appelVisage = '/enseignant/appel-visage';
+  static const motDePasseOublie = '/mot-de-passe-oublie';
 
     /// Ecran d'accueil de chaque role apres la connexion.
   static String accueilPour(Role role) => switch (role) {
@@ -68,5 +70,6 @@ class AppRoutes {
     adminHome: (context) => const AdminShell(),
     enseignantHome: (context) => const EnseignantShell(),
     appelVisage: (context) => const AppelVisageScreen(),
+    motDePasseOublie: (context) => const MotDePasseOublieScreen(),
   };
 }

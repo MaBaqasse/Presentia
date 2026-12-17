@@ -62,4 +62,11 @@ void main() {
     expect(FirebaseAuthService.messagePourCode('user-disabled'), contains('désactivé'));
     expect(FirebaseAuthService.messagePourCode('network-request-failed'), contains('réseau'));
   });
+
+    test('Réinitialisation simulée : aucune erreur, même pour un e-mail inconnu', () async {
+    final auth = AuthService();
+    await auth.envoyerReinitialisation('admin@univ.ma');
+    await auth.envoyerReinitialisation('inconnu@nulle-part.ma');
+    expect(auth.estConnecte, false);
+  });
 }

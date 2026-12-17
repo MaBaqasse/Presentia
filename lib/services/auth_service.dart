@@ -40,6 +40,13 @@ class AuthService extends ChangeNotifier {
   /// la version Firebase rouvre la session de la personne déjà connectée.
   Future<void> restaurerSession() async {}
 
+    /// Envoie un e-mail de réinitialisation du mot de passe.
+  /// Version simulée : attend un peu et ne fait rien.
+  /// Ne révèle jamais si l'adresse correspond à un compte.
+  Future<void> envoyerReinitialisation(String email) async {
+    await Future.delayed(const Duration(milliseconds: 400));
+  }
+
   /// Connecte l'utilisateur ou lance une [AuthException].
   Future<Utilisateur> seConnecter(String email, String motDePasse) async {
     await Future.delayed(const Duration(milliseconds: 400)); // simule le reseau
