@@ -16,6 +16,14 @@ except ImportError:
     empreinte_inscription = None
     PhotoRefusee = ErreurPhoto
 
+# Contrat v0.4 : une seule implémentation de la ressemblance (celle de P1).
+# Import séparé : si elle manque, l'empreinte réelle reste disponible et le
+# cosinus numpy ci-dessous sert de repli.
+try:
+    from visage_service import ressemblance as _ressemblance_service
+except ImportError:
+    _ressemblance_service = None
+
 CLE = os.environ.get("FIREBASE_CLE", "cle-firebase.json")  # hors Git
 COL_UTILISATEURS = "utilisateurs"
 COL_VISAGES = "visages"
@@ -25,6 +33,7 @@ ROLES = {"etudiant", "enseignant"}  # l'admin n'est pas créé depuis l'app
 # ressemble trop à celle d'un autre compte. Mesures sur le jeu de test : même
 # photo 0,979 ; personnes différentes entre 0,18 et 0,40. Valeur de départ, à
 # confirmer avec P1 ; la variable d'environnement ne sert qu'à un réglage ponctuel.
+# Contrainte (contrat v0.4) : doit rester <= au seuil « reconnu » de decider (P5).
 SEUIL_DOUBLON = float(os.environ.get("SEUIL_DOUBLON", "0.5"))
 
 router = APIRouter(prefix="/comptes")
@@ -75,6 +84,16 @@ def _empreinte(octets: bytes, seuil_nettete=None):
         raise HTTPException(422, detail=str(getattr(e, "message", e)))
 
 
+def _similarite(a, b) -> float:
+    """Similarité cosinus : visage_service.ressemblance si disponible,
+    sinon calcul numpy équivalent (repli)."""
+    if _ressemblance_service is not None:
+        return float(_ressemblance_service(list(a), list(b)))
+    a = np.asarray(a, dtype=np.float32).ravel()
+    b = np.asarray(b, dtype=np.float32).ravel()
+    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
+
+
 def verifier_empreinte_libre(db, empreinte, uid_exclu: str | None = None):
     """Refuse (409) une empreinte trop proche de celle d'un autre compte.
 
@@ -88,18 +107,15 @@ def verifier_empreinte_libre(db, empreinte, uid_exclu: str | None = None):
     if empreinte is None:
         return
     v = np.asarray(empreinte, dtype=np.float32).ravel()
-    norme = np.linalg.norm(v)
-    if norme == 0:
+    if np.linalg.norm(v) == 0:
         return
-    v = v / norme
     for doc in db.collection(COL_VISAGES).stream():
         if doc.id == uid_exclu:
             continue
         autre = np.asarray(doc.to_dict().get("empreinte", []), dtype=np.float32).ravel()
-        n = np.linalg.norm(autre)
-        if autre.size != v.size or n == 0:
+        if autre.size != v.size or np.linalg.norm(autre) == 0:
             continue
-        if float(v @ (autre / n)) >= SEUIL_DOUBLON:
+        if _similarite(v, autre) >= SEUIL_DOUBLON:
             # Le compte n'est consulté que pour les empreintes trop proches.
             if not db.collection(COL_UTILISATEURS).document(doc.id).get().exists:
                 continue

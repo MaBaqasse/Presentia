@@ -1,7 +1,31 @@
-# Contrat entre les volets IA (semaine 2)
+# Contrat entre les volets IA
 
-Version 0.3, décidée par P1 après les remarques de P2. Ce fichier est dans `backend/CONTRAT_IA.md`.
+Version 0.4, décidée par P1 après les remarques de P2. Ce fichier est dans `backend/CONTRAT_IA.md`.
 Il ne change qu'avec l'accord de tous ; chaque changement incrémente la version.
+
+## Changements depuis la version 0.3
+
+1. **Règle d'unicité de l'empreinte (`comptes.py`, P2).** À la création et à la modification d'un étudiant,
+   le serveur refuse en HTTP 409 (« Cette photo correspond déjà à un autre compte. ») toute photo dont la
+   ressemblance (cosinus) avec l'empreinte d'un **autre** compte atteint `SEUIL_DOUBLON` (0,5, valeur de
+   départ). Le contrôle a lieu avant toute écriture : un refus ne crée rien et ne modifie rien. Les empreintes
+   orphelines (compte supprimé, document `visages` resté) sont ignorées. Cette règle est distincte de la règle
+   anti-doublon de la version 0.3, qui évite de compter deux fois un visage détecté deux fois sur une même image.
+2. **Contrainte entre les deux seuils.** On doit avoir : **`SEUIL_DOUBLON` ≤ seuil « reconnu » de `decider` (P5)**.
+   Sinon, deux comptes acceptés pourraient être confondus à l'appel (exemple : « reconnu » à 0,40 et
+   `SEUIL_DOUBLON` à 0,5 : deux comptes à 0,45 sont acceptés, et le visage de l'un dépasse 0,40 avec
+   l'empreinte de l'autre). Valeurs actuelles (0,5 et environ 0,36 conseillé par OpenCV pour SFace) : la
+   condition n'est donc **pas encore respectée**. Elle se règle par la mesure, pas à l'avance : avec les faux
+   positifs d'`evaluer.py` (P3) en semaine 3, on baisse `SEUIL_DOUBLON` vers le seuil minimal de `decider`, ou on
+   relève celui-ci. Baisser `SEUIL_DOUBLON` refuse plus de photos légitimes à l'inscription : mesures de P2 sur
+   ses photos de test, 0,18 à 0,40 entre personnes différentes et 0,979 pour la même photo (petit échantillon,
+   à revalider sur le jeu de test LFW). En attendant, l'association un pour un image par image et la validation
+   par l'enseignant limitent le risque de confusion.
+3. **Une seule implémentation de la ressemblance.** `comptes.py` utilise `visage_service.ressemblance(a, b)`
+   (pas de seconde implémentation du cosinus).
+4. **Seuil de netteté.** 100 pour l'API (création et modification de compte), 60 pour l'import LFW
+   (paramètre `seuil_nettete`, réservé au script d'import). Mesures de P1 sur 100 photos de LFW : voir la
+   section 2.
 
 ## Changements depuis la version 0.2
 
@@ -15,7 +39,7 @@ Il ne change qu'avec l'accord de tous ; chaque changement incrémente la version
 
 1. Le nom de la fonction d'inscription est fixé : **`empreinte_inscription`** (et non `empreinte_unique`).
 2. `PhotoRefusee` a deux attributs, **`.code`** et **`.message`** ; le message est un texte français prêt à afficher à l'administrateur.
-3. Les réglages de la vérification d'une photo sont **dans une seule fonction**, celle de P1 (voir le point 2 ci-dessous).
+3. Les réglages de la vérification d'une photo sont **dans une seule fonction**, celle de P1 (voir la section 2).
 4. `opencv-python` est limité aux versions **4.8 et suivantes, mais inférieures à 5** (`>=4.8,<5`).
 5. Les identifiants sont des **chaînes opaques** : ce sont les `uid` Firebase en conditions réelles ; `u-etu1` n'apparaît que dans les données factices.
 
@@ -56,12 +80,15 @@ def empreinte_inscription(octets_image: bytes, *, seuil_nettete: float | None = 
        seuil_nettete : réservé au script d'import de LFW ; None = SEUIL_NETTETE (100).
        Ne jamais le transmettre depuis une route de l'API."""
 
+def ressemblance(a: list[float], b: list[float]) -> float:
+    """Similarité cosinus entre deux empreintes (utilisée par comptes.py pour la règle d'unicité)."""
+
 def visages_de_image(image) -> list[dict]:
     """Un dictionnaire par visage détecté :
        {"boite": [x, y, largeur, hauteur], "score": float, "empreinte": list[float]}"""
 ```
 
-Import prévu côté P2 : `from visage_service import PhotoRefusee, empreinte_inscription`.
+Import prévu côté P2 : `from visage_service import PhotoRefusee, empreinte_inscription, ressemblance`.
 
 | Code                | Message affiché                                                    |
 | ------------------- | ------------------------------------------------------------------ |
@@ -88,9 +115,29 @@ appelle `empreinte_inscription` et ne recopie **aucun** seuil : les deux routes 
 Ordre des contrôles : image illisible, image trop petite, aucun visage, plusieurs visages, visage trop petit, photo floue.
 Le code `trop_petite` couvre donc deux cas : une image de moins de 200 pixels et un visage de moins de 15 % de la largeur.
 
-Ces valeurs sont des **points de départ**. Le seuil de netteté est revérifié sur 100 photos de LFW (`slice_=None`) avec
-`scripts/mesurer_nettete.py` avant la fin du mercredi 16/12, parce que les photos de LFW sont plus petites et moins nettes que celles de P2.
-La répartition est envoyée à P2 **avant** toute modification publiée.
+Ces valeurs sont des **points de départ**.
+
+**Mesure du seuil de netteté sur 100 photos de LFW** (`scripts/mesurer_nettete.py --n 100`, `slice_=None`, P1) :
+verdicts à 100 pour les photos normales : 16 acceptées, 75 floues, 9 « plusieurs visages ».
+
+| Seuil de netteté | Photos normales refusées | Photos floues acceptées |
+| ---------------- | ------------------------ | ----------------------- |
+| 30               | 9 %                      | 0 %                     |
+| 40               | 26 %                     | 0 %                     |
+| 60               | 49 %                     | 0 %                     |
+| 100              | 82 %                     | 0 %                     |
+| 150              | 96 %                     | 0 %                     |
+
+Netteté des photos normales avec exactement un visage (n = 91) : minimum 16,3 ; 5 % des photos sous 26,2 ;
+25 % sous 38,8 ; médiane 60,1 ; 75 % sous 85,5 ; 95 % sous 139,8. Les photos de LFW sont plus petites et moins
+nettes que des photos d'inscription : le seuil de 100 viendrait donc refuser la plupart d'entre elles. Le choix
+qui en découle :
+
+- **API (création et modification de compte) : 100**, valeur réglée sur des photos réelles (selfie 302, portrait de
+  studio 570, flou 6,7). Elle reste à confirmer sur quelques photos d'inscription réelles avec `mesurer_photo(octets)` ;
+- **import de LFW : 60**, via `seuil_nettete`, réservé au script d'import de P2. La suggestion de la mesure (24) vaut
+  pour LFW seulement ; elle n'est pas adoptée pour ne pas changer la composition du groupe de test `g1` déjà
+  importé et utilisé par P3.
 
 ## 3. `matching_visage.py` (P5)
 
@@ -104,6 +151,9 @@ def decider(visages_par_image: list[list[dict]],
        Retourne la réponse JSON décrite au point 4.
        Ordre obligatoire : association un pour un IMAGE PAR IMAGE, puis fusion entre images."""
 ```
+
+Contrainte (version 0.4) : `SEUIL_DOUBLON` (`comptes.py`) ≤ seuil « reconnu » de `decider`
+(voir « Changements depuis la version 0.3 », point 2). Elle n'est pas encore respectée : à régler avec P5 et P3.
 
 ## 4. `routes_visage.py` (P1) : l'API
 
@@ -146,13 +196,30 @@ Réponse 200 :
 ```
 
 - Les clés d'une ligne sont **exactement** celles de `LigneAppelVocal.toMap()` côté Flutter.
+- `confiance` est un **entier de 0 à 100** (pas une fraction : `96`, et non `0.96`).
 - `statut` : `"present"`, `"absent"` ou `null` ; `etat` : `"reconnu"`, `"aVerifier"`, `"nonReconnu"` ou `"sansPhoto"`.
+- `vues` vaut `null` pour un étudiant sans photo.
 - Une ligne par étudiant du groupe envoyé.
 
 Erreur (HTTP 4xx ou 5xx) : `{"erreur": "code", "message": "texte lisible"}`, avec les codes
 `video_illisible`, `video_trop_longue`, `aucun_visage_detecte`, `serveur`.
 
 Le serveur supprime la vidéo et les images **dans tous les cas**, même en cas d'erreur.
+
+## 4 bis. `comptes.py` (P2) : codes de réponse utiles à l'application
+
+Les routes de comptes renvoient `{"detail": "texte lisible"}` en cas d'erreur ; l'application affiche ce texte tel quel.
+
+| Code | Cas                                                                                                       |
+| ---- | --------------------------------------------------------------------------------------------------------- |
+| 401  | Pas de jeton, ou session invalide |
+| 403  | Compte connecté qui n'est pas administrateur                                    |
+| 404  | Compte introuvable (modification)                                                                         |
+| 409  | Adresse e-mail déjà utilisée, ou photo qui correspond déjà à un autre compte (règle d'unicité)           |
+| 422  | Photo refusée (voir le tableau des codes de `PhotoRefusee`), photo absente pour un étudiant, rôle inconnu |
+
+La vérification du jeton Firebase sur `POST /appel-visage` (route de P1) reste à venir (branche `p1-api-securisee`).
+Une couche réseau commune (`ApiClient`, à venir) devra laisser passer le texte de `detail` des erreurs 409 et 422.
 
 ## 5. Flutter
 
@@ -163,6 +230,7 @@ Future<ResultatAppelVisage> analyserVideo({
   required String cheminVideo,
 });
 // lève ApiException(message) si le serveur est injoignable ou répond une erreur
+// (ApiException et ApiClient : à venir, branche p1-api-securisee)
 
 class ResultatAppelVisage {
   final List<LigneAppelVocal> lignes;
@@ -177,28 +245,37 @@ class ResultatAppelVisage {
 
 ## 6. Dépendances : `requirements_visage.txt` (P1)
 
+Le fichier `backend/requirements_visage.txt` fait référence. Il contient notamment :
+
 ```
 opencv-python>=4.8,<5
 numpy
 scipy
+fastapi
+uvicorn
+python-multipart
+httpx
+scikit-learn
+pytest
 ```
 
 (P2 a constaté des fausses détections avec OpenCV 5 : la limite haute évite que quelqu'un installe cette version par erreur.)
 
-## 7. Livraisons : des versions simples d'abord
+## 7. Livraisons
 
-| Qui | Quoi                                                                                                     | Quand                         |
-| --- | -------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| P1  | `PhotoRefusee`, `empreinte_inscription`, `visages_de_image` (livrés), mesure du seuil de netteté sur LFW | mardi 15/12 et mercredi 16/12 |
-| P3  | `extraire_images` à intervalle fixe, `generer_video_test.py`                                             | J1 à J3                       |
-| P2  | `importer_visages.py`                                                                                    | mi-semaine                    |
-| P5  | `decider` avec des données factices                                                                      | J3                            |
-| P4  | `analyserVideo` avec une réponse enregistrée (avant que le serveur soit prêt)                            | J3                            |
-| P1  | `POST /appel-visage` complet                                                                             | J4 à J5                       |
+| Qui | Quoi                                                                                                      | État                          |
+| --- | --------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| P1  | `PhotoRefusee`, `empreinte_inscription`, `visages_de_image`, mesure du seuil de netteté sur LFW           | Fait                          |
+| P2  | `importer_visages.py` ; règle d'unicité dans `comptes.py`                                                 | Fait, testée                  |
+| P3  | `extraire_images`, `generer_video_test.py`, `evaluer.py`                                                  | Voir le dépôt                 |
+| P5  | `decider`                                                                                                 | Voir le dépôt                 |
+| P4  | `analyserVideo`                                                                                           | Voir le dépôt                 |
+| P1  | `POST /appel-visage` complet ; vérification du jeton Firebase et `ApiClient`                              | Semaine 3                     |
 
 ## 8. Questions encore ouvertes
 
 1. Quel ordinateur héberge le serveur de démonstration, et quelle adresse utilise-t-on (l'émulateur Android et un téléphone n'ont pas la même) ?
 2. Durée maximale de la vidéo (15 secondes) et taille maximale du fichier.
-3. Les seuils de la décision (reconnu, à vérifier) sont réglés en semaine 3 sur le jeu de test.
+3. Les seuils de la décision (reconnu, à vérifier) sont réglés en semaine 3 sur le jeu de test, **avec la contrainte `SEUIL_DOUBLON` ≤ seuil « reconnu »**.
 4. Comment signaler un problème : un message court avec l'erreur exacte.
+5. Branchement du routeur `comptes` dans `main.py` : à faire par P4 (à confirmer).
