@@ -3,6 +3,7 @@ import secrets
 import string
 
 import firebase_admin
+import numpy as np
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from firebase_admin import auth, credentials, firestore
 
@@ -19,6 +20,10 @@ CLE = os.environ.get("FIREBASE_CLE", "cle-firebase.json")  # hors Git
 COL_UTILISATEURS = "utilisateurs"
 COL_VISAGES = "visages"
 ROLES = {"etudiant", "enseignant"}  # l'admin n'est pas créé depuis l'app
+
+# Similarité cosinus à partir de laquelle deux empreintes sont considérées comme
+# la même personne (valeur conseillée par OpenCV pour SFace). À confirmer avec P1.
+SEUIL_DOUBLON = float(os.environ.get("SEUIL_DOUBLON", "0.363"))
 
 router = APIRouter(prefix="/comptes")
 
@@ -68,6 +73,32 @@ def _empreinte(octets: bytes, seuil_nettete=None):
         raise HTTPException(422, detail=str(getattr(e, "message", e)))
 
 
+def verifier_empreinte_libre(db, empreinte, uid_exclu: str | None = None):
+    """Refuse (409) une empreinte trop proche de celle d'un autre compte.
+
+    On compare la similarité cosinus, pas l'égalité : deux photos de la même
+    personne donnent des empreintes proches, rarement identiques.
+    uid_exclu : le compte en cours de modification (sa propre empreinte
+    ne compte pas). Le message ne dit pas quel compte est concerné.
+    """
+    if empreinte is None:
+        return
+    v = np.asarray(empreinte, dtype=np.float32).ravel()
+    norme = np.linalg.norm(v)
+    if norme == 0:
+        return
+    v = v / norme
+    for doc in db.collection(COL_VISAGES).stream():
+        if doc.id == uid_exclu:
+            continue
+        autre = np.asarray(doc.to_dict().get("empreinte", []), dtype=np.float32).ravel()
+        n = np.linalg.norm(autre)
+        if autre.size != v.size or n == 0:
+            continue
+        if float(v @ (autre / n)) >= SEUIL_DOUBLON:
+            raise HTTPException(409, "Cette photo correspond déjà à un autre compte.")
+
+
 @router.post("/verifier-photo")
 async def verifier(photo: UploadFile = File(...)):
     _empreinte(await photo.read())
@@ -92,6 +123,9 @@ async def creer(
     empreinte = _empreinte(octets) if octets else None
 
     db = _db()
+    # Avant de créer le compte dans Firebase Auth : pas de compte orphelin.
+    verifier_empreinte_libre(db, empreinte)
+
     mdp = _mot_de_passe()
     try:
         user = auth.create_user(
@@ -157,6 +191,8 @@ async def modifier(
     if role == "etudiant" and octets:
         empreinte = _empreinte(octets)  # lève 422 si la photo est refusée
         if empreinte is not None:
+            # Avant toute écriture : un refus ne modifie rien.
+            verifier_empreinte_libre(db, empreinte, uid_exclu=uid)
             db.collection(COL_VISAGES).document(uid).set({
                 "empreinte": empreinte,
                 "modele": "sface",
