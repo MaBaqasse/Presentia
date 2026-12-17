@@ -21,9 +21,11 @@ COL_UTILISATEURS = "utilisateurs"
 COL_VISAGES = "visages"
 ROLES = {"etudiant", "enseignant"}  # l'admin n'est pas créé depuis l'app
 
-# Similarité cosinus à partir de laquelle deux empreintes sont considérées comme
-# la même personne (valeur conseillée par OpenCV pour SFace). À confirmer avec P1.
-SEUIL_DOUBLON = float(os.environ.get("SEUIL_DOUBLON", "0.363"))
+# Similarité cosinus à partir de laquelle une photo est refusée parce qu'elle
+# ressemble trop à celle d'un autre compte. Mesures sur le jeu de test : même
+# photo 0,979 ; personnes différentes entre 0,18 et 0,40. Valeur de départ, à
+# confirmer avec P1 ; la variable d'environnement ne sert qu'à un réglage ponctuel.
+SEUIL_DOUBLON = float(os.environ.get("SEUIL_DOUBLON", "0.5"))
 
 router = APIRouter(prefix="/comptes")
 
@@ -80,6 +82,8 @@ def verifier_empreinte_libre(db, empreinte, uid_exclu: str | None = None):
     personne donnent des empreintes proches, rarement identiques.
     uid_exclu : le compte en cours de modification (sa propre empreinte
     ne compte pas). Le message ne dit pas quel compte est concerné.
+    Une empreinte orpheline (compte supprimé sans son document visages) est
+    ignorée : elle ne doit bloquer personne.
     """
     if empreinte is None:
         return
@@ -96,6 +100,9 @@ def verifier_empreinte_libre(db, empreinte, uid_exclu: str | None = None):
         if autre.size != v.size or n == 0:
             continue
         if float(v @ (autre / n)) >= SEUIL_DOUBLON:
+            # Le compte n'est consulté que pour les empreintes trop proches.
+            if not db.collection(COL_UTILISATEURS).document(doc.id).get().exists:
+                continue
             raise HTTPException(409, "Cette photo correspond déjà à un autre compte.")
 
 
