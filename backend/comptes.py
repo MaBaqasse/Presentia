@@ -53,11 +53,15 @@ def _mot_de_passe() -> str:
     return "".join(secrets.choice(alphabet) for _ in range(10))
 
 
-def _empreinte(octets: bytes):
-    """Vérifie la photo. Renvoie l'empreinte si visage_service existe, sinon None."""
+def _empreinte(octets: bytes, seuil_nettete=None):
+    """Vérifie la photo. Renvoie l'empreinte si visage_service existe, sinon None.
+    seuil_nettete : réservé aux scripts (importer_visages.py). Aucune route
+    de l'API ne le transmet (contrat : seuil par défaut de P1)."""
     try:
         if empreinte_inscription is not None:
-            return empreinte_inscription(octets)
+            if seuil_nettete is None:
+                return empreinte_inscription(octets)
+            return empreinte_inscription(octets, seuil_nettete=seuil_nettete)
         verifier_photo(octets)
         return None
     except (ErreurPhoto, PhotoRefusee) as e:

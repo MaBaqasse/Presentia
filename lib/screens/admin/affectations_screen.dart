@@ -20,7 +20,10 @@ class AffectationsScreen extends StatefulWidget {
 }
 
 class _AffectationsScreenState extends State<AffectationsScreen> {
+  // Enseignants actifs : uniquement pour le menu déroulant.
   List<Utilisateur> _enseignants = [];
+  // Tous les enseignants (actifs ou non) : pour afficher les noms.
+  List<Utilisateur> _tousEnseignants = [];
   List<Module> _modules = [];
   List<Groupe> _groupes = [];
   bool _chargement = true;
@@ -69,9 +72,11 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
         (utilisateurs) {
           if (!mounted) return;
           setState(() {
-            _enseignants = utilisateurs
-                .where((u) => u.role == Role.enseignant && u.actif)
+            _tousEnseignants = utilisateurs
+                .where((u) => u.role == Role.enseignant)
                 .toList();
+            _enseignants =
+                _tousEnseignants.where((u) => u.actif).toList();
             // Si l'enseignant choisi disparaît (désactivé), on vide le choix.
             if (_enseignantId != null &&
                 !_enseignants.any((u) => u.id == _enseignantId)) {
@@ -97,9 +102,12 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
     }
   }
 
+  /// Nom affiché : cherche parmi tous les enseignants, même désactivés.
   String _nomEnseignant(String id) {
-    for (final u in _enseignants) {
-      if (u.id == id) return u.nomComplet;
+    for (final u in _tousEnseignants) {
+      if (u.id == id) {
+        return u.actif ? u.nomComplet : '${u.nomComplet} (désactivé)';
+      }
     }
     return id;
   }

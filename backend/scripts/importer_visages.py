@@ -37,6 +37,7 @@ from firebase_admin import auth, firestore  # noqa: E402
 
 GRAINE = 42  # même choix de personnes à chaque lancement
 DOSSIER_TEST = RACINE_BACKEND.parent / "donnees_test"
+SEUIL_NETTETE = 60  # seuil de netteté passé à comptes._empreinte
 
 
 # ---------------------------------------------------------------------------
@@ -101,7 +102,7 @@ def verifier_pieges(lfw) -> bool:
 
     # Verdict du vrai serveur sur cette photo
     try:
-        res = comptes._empreinte(en_jpeg(bgr))
+        res = comptes._empreinte(en_jpeg(bgr), seuil_nettete=SEUIL_NETTETE)
         etat = "empreinte calculée" if res is not None else \
             "photo acceptée (visage_service.py absent : pas d'empreinte)"
         print(f"Vérification de la photo : {etat}")
@@ -156,7 +157,7 @@ def mesurer(lfw, n: int):
 
         with contextlib.redirect_stdout(io.StringIO()):  # coupe les print
             try:
-                comptes._empreinte(octets)
+                comptes._empreinte(octets)  # seuil par défaut de l'API (100)
                 verdicts["acceptée"] += 1
             except Exception as e:
                 verdicts[motif(e)] += 1
@@ -231,7 +232,7 @@ def importer(lfw, nombre: int, groupe_id: str):
 
         with contextlib.redirect_stdout(io.StringIO()):  # coupe les print
             try:
-                empreinte = comptes._empreinte(octets)
+                empreinte = comptes._empreinte(octets, seuil_nettete=SEUIL_NETTETE)
             except Exception as e:
                 refus.append((nom_lfw, motif(e)))
                 continue
