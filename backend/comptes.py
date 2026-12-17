@@ -137,10 +137,11 @@ async def modifier(
     prenom: str = Form(...),
     nom: str = Form(...),
     groupe_id: str | None = Form(None),
-    retirer_photo: bool = Form(False),
     photo: UploadFile | None = File(None),
     _=Depends(admin_requis),
 ):
+    """Sans nouvelle photo, l'empreinte actuelle est conservée.
+    Il n'existe pas de suppression de photo : elle est obligatoire."""
     db = _db()
     ref = db.collection(COL_UTILISATEURS).document(uid)
     doc = ref.get()
@@ -162,9 +163,6 @@ async def modifier(
                 "date": firestore.SERVER_TIMESTAMP,
             })
             champs["visageEnregistre"] = True
-    elif role == "etudiant" and retirer_photo:
-        db.collection(COL_VISAGES).document(uid).delete()
-        champs["visageEnregistre"] = False
 
     ref.update(champs)
     auth.update_user(uid, display_name=f"{champs['prenom']} {champs['nom']}")

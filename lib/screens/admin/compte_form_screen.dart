@@ -18,6 +18,9 @@ import 'package:presentia/services/firestore_service.dart';
 /// Écran 3 : Création d'un compte (et modification, si on lui passe un
 /// Utilisateur en arguments de la route). Renvoie l'Utilisateur à l'écran
 /// précédent avec Navigator.pop.
+///
+/// Règle photo (étudiant) : obligatoire, sauf en modification si une
+/// empreinte existe déjà (sans nouvelle photo, la photo actuelle est conservée).
 class CompteFormScreen extends StatefulWidget {
   const CompteFormScreen({super.key});
 
@@ -42,7 +45,6 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
   final _picker = ImagePicker();
   XFile? _photo;
   Uint8List? _photoOctets;
-  bool _retirerExistante = false;
   bool _erreurPhoto = false;
   String? _erreurServeur;
   bool _verification = false;
@@ -53,7 +55,6 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
   bool get _aUnePhoto =>
       _photoOctets != null ||
       (_existant != null &&
-          !_retirerExistante &&
           (_existant!.visageEnregistre ||
               PhotoCache.de(_existant!.id) != null));
 
@@ -127,7 +128,12 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
   Future<void> _enregistrer() async {
     if (_verification || _envoi) return;
     final formOk = _formKey.currentState!.validate();
-    final photoOk = _role != Role.etudiant || _aUnePhoto;
+
+    // Photo obligatoire pour un étudiant, sauf en modification s'il a déjà
+    // une empreinte (la photo actuelle est alors conservée).
+    final photoOk = _role != Role.etudiant ||
+        _photoOctets != null ||
+        (_modification && _existant!.visageEnregistre);
     if (!photoOk) setState(() => _erreurPhoto = true);
     if (!formOk || !photoOk) return;
 
@@ -145,7 +151,6 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
           nom: nom,
           groupeId: groupe,
           photo: _photoOctets,
-          retirerPhoto: _retirerExistante,
         );
         if (!mounted) return;
         final u = Utilisateur(
@@ -157,13 +162,11 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
           groupeId: groupe,
           actif: _existant!.actif,
           tokenFcm: _existant!.tokenFcm,
-          visageEnregistre: _photoOctets != null ||
-              (!_retirerExistante && _existant!.visageEnregistre),
+          visageEnregistre:
+              _photoOctets != null || _existant!.visageEnregistre,
         );
         if (_photoOctets != null) {
           PhotoCache.definir(u.id, _photoOctets!);
-        } else if (_retirerExistante) {
-          PhotoCache.retirer(u.id);
         }
         Navigator.pop(context, u);
       } on ComptesException catch (e) {
@@ -197,8 +200,12 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
         visageEnregistre: res.visageEnregistre,
       );
       if (_photoOctets != null) PhotoCache.definir(u.id, _photoOctets!);
-      await afficherMotDePasse(context,
-          titre: 'Compte créé', email: email, motDePasse: res.motDePasse);
+      await afficherMotDePasse(
+        context,
+        titre: 'Compte créé',
+        email: email,
+        motDePasse: res.motDePasse,
+      );
       if (!mounted) return;
       Navigator.pop(context, u);
     } on ComptesException catch (e) {
@@ -233,7 +240,6 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
           if (erreur == null) {
             _photo = f;
             _photoOctets = octets;
-            _retirerExistante = false;
             _erreurPhoto = false;
           }
         });
@@ -281,11 +287,9 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
   Widget _enteteProfil() {
     final estEtudiant = _role == Role.etudiant;
     final octets = _photoOctets ??
-        (_existant != null && !_retirerExistante
-            ? PhotoCache.de(_existant!.id)
-            : null);
-    final dejaEnregistre =
-        (_existant?.visageEnregistre ?? false) && !_retirerExistante;
+        (_existant != null ? PhotoCache.de(_existant!.id) : null);
+    final dejaEnregistre = _existant?.visageEnregistre ?? false;
+    // Le rouge n'apparaît qu'à la création, ou si le serveur refuse la photo.
     final manque = estEtudiant &&
         ((_erreurPhoto && !_aUnePhoto) || _erreurServeur != null);
     final couleur = manque ? AppColors.absent : AppColors.primary;
@@ -300,6 +304,16 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
       titre = 'Visage déjà enregistré';
     } else {
       titre = 'Ajouter la photo du visage';
+    }
+
+    final String sousTitre;
+    if (!estEtudiant) {
+      sousTitre = 'Aucune photo requise';
+    } else if (_modification && dejaEnregistre) {
+      sousTitre = 'Facultatif : sans nouvelle photo, '
+          'la photo actuelle est conservée';
+    } else {
+      sousTitre = 'Visage de face, bien éclairé, une seule personne';
     }
 
     final avatar = Container(
@@ -362,8 +376,11 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 3),
                         ),
-                        child: const Icon(Icons.photo_camera,
-                            size: 18, color: Colors.white),
+                        child: const Icon(
+                          Icons.photo_camera,
+                          size: 18,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                 ],
@@ -374,8 +391,11 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (estEtudiant && _photo != null) ...[
-                  const Icon(Icons.check_circle,
-                      size: 18, color: AppColors.present),
+                  const Icon(
+                    Icons.check_circle,
+                    size: 18,
+                    color: AppColors.present,
+                  ),
                   const SizedBox(width: 6),
                 ],
                 Text(
@@ -392,9 +412,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              estEtudiant
-                  ? 'Visage de face, bien éclairé, une seule personne'
-                  : 'Aucune photo requise',
+              sousTitre,
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 13, color: AppColors.neutral),
             ),
@@ -402,8 +420,10 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
               const SizedBox(height: 12),
               const SizedBox(width: 180, child: LinearProgressIndicator()),
               const SizedBox(height: 6),
-              const Text('Vérification de la photo…',
-                  style: TextStyle(fontSize: 12, color: AppColors.neutral)),
+              const Text(
+                'Vérification de la photo…',
+                style: TextStyle(fontSize: 12, color: AppColors.neutral),
+              ),
             ],
             if (estEtudiant && _erreurServeur != null)
               Padding(
@@ -436,19 +456,22 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
               OutlinedButton.icon(
                 onPressed: _verification ? null : _ouvrirChoixPhoto,
                 icon: const Icon(Icons.photo_camera_outlined),
-                label: Text(octets == null
-                    ? 'Prendre ou choisir une photo'
-                    : 'Changer la photo'),
+                label: Text(
+                  octets == null
+                      ? 'Prendre ou choisir une photo'
+                      : 'Changer la photo',
+                ),
               ),
-              if (octets != null)
+              // Annule seulement la nouvelle sélection : la photo déjà
+              // enregistrée n'est jamais supprimée.
+              if (_photoOctets != null)
                 TextButton(
                   onPressed: () => setState(() {
                     _photo = null;
                     _photoOctets = null;
-                    _retirerExistante = true;
                     _erreurServeur = null;
                   }),
-                  child: const Text('Retirer la photo'),
+                  child: const Text('Annuler la nouvelle photo'),
                 ),
             ],
           ],
@@ -473,17 +496,18 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
     final actif = _role == role;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() {
-          _role = role;
-          if (role != Role.etudiant) {
-            _groupeId = null;
-            _photo = null;
-            _photoOctets = null;
-            _retirerExistante = false;
-            _erreurPhoto = false;
-            _erreurServeur = null;
-          }
-        }),
+        onTap: _modification
+            ? null
+            : () => setState(() {
+                  _role = role;
+                  if (role != Role.etudiant) {
+                    _groupeId = null;
+                    _photo = null;
+                    _photoOctets = null;
+                    _erreurPhoto = false;
+                    _erreurServeur = null;
+                  }
+                }),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 14),
@@ -501,8 +525,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
           ),
           child: Column(
             children: [
-              Icon(icone,
-                  color: actif ? AppColors.primary : AppColors.neutral),
+              Icon(icone, color: actif ? AppColors.primary : AppColors.neutral),
               const SizedBox(height: 4),
               Text(
                 label,
@@ -546,10 +569,16 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                     Row(
                       children: [
                         _choixRole(
-                            Role.etudiant, 'Étudiant', Icons.school_outlined),
+                          Role.etudiant,
+                          'Étudiant',
+                          Icons.school_outlined,
+                        ),
                         const SizedBox(width: 12),
-                        _choixRole(Role.enseignant, 'Enseignant',
-                            Icons.co_present_outlined),
+                        _choixRole(
+                          Role.enseignant,
+                          'Enseignant',
+                          Icons.co_present_outlined,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 24),
@@ -605,8 +634,11 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                                   ),
                                   child: const Row(
                                     children: [
-                                      Icon(Icons.error_outline,
-                                          size: 20, color: AppColors.absent),
+                                      Icon(
+                                        Icons.error_outline,
+                                        size: 20,
+                                        color: AppColors.absent,
+                                      ),
                                       SizedBox(width: 10),
                                       Expanded(
                                         child: Text(
@@ -629,7 +661,9 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                                   items: [
                                     for (final g in _groupes)
                                       DropdownMenuItem(
-                                          value: g.id, child: Text(g.nom)),
+                                        value: g.id,
+                                        child: Text(g.nom),
+                                      ),
                                   ],
                                   onChanged: (v) =>
                                       setState(() => _groupeId = v),
@@ -652,8 +686,11 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                         ),
                         child: const Row(
                           children: [
-                            Icon(Icons.info_outline,
-                                size: 20, color: AppColors.primary),
+                            Icon(
+                              Icons.info_outline,
+                              size: 20,
+                              color: AppColors.primary,
+                            ),
                             SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -668,10 +705,8 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                     const SizedBox(height: 24),
                     CustomButton(
                       label: _envoi
-                          ? 'Création…'
-                          : (_modification
-                              ? 'Enregistrer'
-                              : 'Créer le compte'),
+                          ? (_modification ? 'Enregistrement…' : 'Création…')
+                          : (_modification ? 'Enregistrer' : 'Créer le compte'),
                       onPressed: _enregistrer,
                     ),
                   ],
