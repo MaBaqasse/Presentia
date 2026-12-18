@@ -8,6 +8,7 @@ import 'package:presentia/services/auth_service.dart';
 import 'package:presentia/services/firebase_auth_service.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'dart:ui' show PlatformDispatcher;
+import 'package:presentia/core/config/app_config.dart';
 
 /// Interrupteur : flutter run --dart-define=AUTH_SIMULEE=true
 /// utilise la connexion simulée (comptes de MockData), sans Firebase Auth.
@@ -38,6 +39,7 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  await AppConfig.charger();
 
     final AuthService auth =
       (authSimulee && kDebugMode) ? AuthService() : FirebaseAuthService();
