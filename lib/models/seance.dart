@@ -1,3 +1,5 @@
+import 'package:presentia/models/convertisseur_date.dart';
+
 class Seance {
   final String id;
   final String moduleId;
@@ -27,7 +29,7 @@ class Seance {
       'moduleId': moduleId,
       'groupeId': groupeId,
       'enseignantId': enseignantId,
-      'date': date.toIso8601String(),
+      'date': ecrireDate(date),
       'heureDebut': heureDebut,
       'heureFin': heureFin,
     };
@@ -39,7 +41,7 @@ class Seance {
       moduleId: map['moduleId'] as String,
       groupeId: map['groupeId'] as String,
       enseignantId: map['enseignantId'] as String,
-      date: DateTime.parse(map['date'] as String),
+      date: lireDate(map['date']),
       heureDebut: map['heureDebut'] as String,
       heureFin: map['heureFin'] as String,
     );

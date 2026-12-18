@@ -1,0 +1,122 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Fonctions utiles ----------
+    function connecte() {
+      return request.auth != null;
+    }
+    function profilExiste() {
+      return connecte()
+        && exists(/databases/$(database)/documents/utilisateurs/$(request.auth.uid));
+    }
+    function profil() {
+      return get(/databases/$(database)/documents/utilisateurs/$(request.auth.uid)).data;
+    }
+    function actif() {
+      return profilExiste() && profil().actif == true;
+    }
+    function estAdmin() {
+      return actif() && profil().role == 'admin';
+    }
+    function estEnseignant() {
+      return actif() && profil().role == 'enseignant';
+    }
+    function estEtudiant() {
+      return actif() && profil().role == 'etudiant';
+    }
+    // L'enseignant connecté est-il celui de cette séance ?
+    function enseigneSeance(seanceId) {
+      return estEnseignant()
+        && exists(/databases/$(database)/documents/seances/$(seanceId))
+        && get(/databases/$(database)/documents/seances/$(seanceId)).data.enseignantId == request.auth.uid;
+    }
+
+    // ---------- Utilisateurs ----------
+    match /utilisateurs/{uid} {
+      // Son propre profil : toujours lisible, même si le compte est désactivé
+      // (pour que la connexion affiche « compte désactivé »).
+      allow read: if connecte() && request.auth.uid == uid;
+      // L'enseignant lit les étudiants (feuille d'appel, réclamations).
+      allow read: if estAdmin() || estEnseignant();
+      allow create, delete: if estAdmin();
+      allow update: if estAdmin()
+        || (connecte() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tokenFcm']));
+    }
+
+    // ---------- Données de référence ----------
+    match /groupes/{id} {
+      allow read: if actif();
+      allow write: if estAdmin();
+    }
+    match /modules/{id} {
+      allow read: if actif();
+      allow write: if estAdmin();
+    }
+    match /affectations/{id} {
+      allow read: if actif();
+      allow write: if estAdmin();
+    }
+
+    // ---------- Séances ----------
+    match /seances/{id} {
+      allow read: if estAdmin()
+        || (estEnseignant() && resource.data.enseignantId == request.auth.uid)
+        || (estEtudiant() && resource.data.groupeId == profil().groupeId);
+      allow create: if estAdmin()
+        || (estEnseignant() && request.resource.data.enseignantId == request.auth.uid);
+      allow update: if estAdmin()
+        || (estEnseignant() && resource.data.enseignantId == request.auth.uid
+            && request.resource.data.enseignantId == request.auth.uid);
+      allow delete: if estAdmin()
+        || (estEnseignant() && resource.data.enseignantId == request.auth.uid);
+    }
+
+    // ---------- Absences (identifiant : idSeance_idEtudiant) ----------
+    match /absences/{absenceId} {
+      allow read: if estAdmin()
+        || (estEtudiant() && resource.data.etudiantId == request.auth.uid)
+        || enseigneSeance(resource.data.seanceId);
+      allow create: if enseigneSeance(request.resource.data.seanceId)
+        && absenceId == request.resource.data.seanceId + '_' + request.resource.data.etudiantId;
+      allow update: if enseigneSeance(resource.data.seanceId)
+        && request.resource.data.seanceId == resource.data.seanceId
+        && request.resource.data.etudiantId == resource.data.etudiantId;
+      allow delete: if false;
+    }
+
+    // ---------- Réclamations (identifiant : celui de l'absence) ----------
+    match /reclamations/{reclamationId} {
+      allow read: if estAdmin()
+        || (estEtudiant() && resource.data.etudiantId == request.auth.uid)
+        || enseigneSeance(resource.data.seanceId);
+      // L'étudiant réclame sa propre absence, en attente, une seule fois.
+      allow create: if estEtudiant()
+        && request.resource.data.etudiantId == request.auth.uid
+        && reclamationId == request.resource.data.seanceId + '_' + request.auth.uid
+        && request.resource.data.statut == 'enAttente'
+        && exists(/databases/$(database)/documents/absences/$(reclamationId));
+      // L'enseignant ne change que la décision et la réponse.
+      allow update: if enseigneSeance(resource.data.seanceId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'reponse']);
+      allow delete: if false;
+    }
+
+    // ---------- Réservé au serveur (firebase-admin ignore ces règles) ----------
+    match /visages/{id} {
+      allow read, write: if false;
+    }
+    match /appelsVocaux/{id} {
+      allow read, write: if false;
+    }
+    match /appelsVisages/{id} {
+      allow read, write: if false;
+    }
+    match /notifications/{id} {
+      allow read, write: if false;
+    }
+
+    // Tout le reste est refusé par défaut.
+  }
+}

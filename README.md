@@ -125,6 +125,19 @@ presentia/
         +-- etudiant/             Mes absences, Nouvelle réclamation
 ```
 
+## Se connecter à l'application
+
+La connexion utilise Firebase Authentication. Le rôle (admin, enseignant, étudiant) est lu dans le
+document `utilisateurs/{uid}` de Firestore. Les identifiants sont créés par l'administrateur dans
+l'application : demandez-les à P1, ne les écrivez jamais dans le dépôt.
+
+Pour travailler hors ligne avec des comptes de test, lancez en mode debug :
+
+    flutter run --dart-define=AUTH_SIMULEE=true
+
+Comptes simulés (mot de passe `123456`) : `admin@univ.ma`, `enseignant1@univ.ma`, `etudiant1@univ.ma`.
+Cette option est ignorée dans une version installée (release).
+
 ## Qui fait quoi (semaine 1)
 
 | Personne | Écrans                                                               | Dossier                                                   |
@@ -296,12 +309,43 @@ Utilisation : `AppColors.primary`, `AppColors.present`, etc. (fichier `lib/core/
 
 ## Équipe
 
-| Personne | Nom             | Rôle dans le projet                              | Version de Flutter / Dart |
-| -------- | --------------- | ------------------------------------------------ | ------------------------- |
-| P1       | `<à compléter>` | Socle, connexion, navigation                     | `<à compléter>`           |
-| P2       | `<à compléter>` | Espace administrateur                            | `<à compléter>`           |
-| P3       | `<à compléter>` | Enseignant : séances, appel manuel, réclamations | `<à compléter>`           |
-| P4       | `<à compléter>` | Enseignant : appel vocal (IA)                    | `<à compléter>`           |
-| P5       | `<à compléter>` | Espace étudiant, notifications, intégration      | `<à compléter>`           |
+| Personne | Nom    | Rôle principal                                                 | Flutter | Dart    |
+| -------- | ------ | -------------------------------------------------------------- | ------- | ------- |
+| P1       | Maroua | Socle, authentification, serveur des visages, règles Firestore | <x.y.z> | <x.y.z> |
+| P2       | Hanan  | Espace admin, comptes                                          | <x.y.z> | 3.10.8  |
+| P3       | <nom>  | Espace enseignant                                              | <x.y.z> | <x.y.z> |
+| P4       | <nom>  | <rôle>                                                         | <x.y.z> | <x.y.z> |
+| P5       | <nom>  | <rôle>                                                         | <x.y.z> | <x.y.z> |
 
-Chacun complète sa ligne avec le résultat de `flutter --version`.
+Le projet exige `sdk: ^3.10.0` : un Dart plus ancien ne peut pas le compiler.
+
+## Lancer le serveur (backend)
+
+Python 3.10 ou plus. Depuis le dossier `backend/` :
+
+    python3 -m venv venv
+    source venv/bin/activate            # Windows : venv\Scripts\activate
+    pip install -r requirements_visage.txt
+    python scripts/telecharger_modeles.py
+    python -m pytest tests -v
+    uvicorn main:app --reload --host 0.0.0.0 --port 8000
+
+Vérifier : `curl http://localhost:8000/sante` doit répondre `{"ok":true}`.
+
+Adresse du serveur dans l'application :
+
+- émulateur Android : `http://10.0.2.2:8000` (valeur par défaut) ;
+- téléphone : `flutter run --dart-define=API_URL=http://ADRESSE_DE_L_ORDINATEUR:8000`
+  (même réseau Wi-Fi).
+
+Le détail des échanges entre les volets IA est dans `backend/CONTRAT_IA.md`.
+Les modèles (`backend/models/`), les photos de test et les clés Firebase ne sont jamais versionnés.
+
+## Règles de sécurité Firestore
+
+Elles sont dans `firestore.rules`. Seul P1 les modifie. Rôles : un étudiant ne lit que ses absences et
+ses réclamations ; un enseignant ne lit et n'écrit que ses séances ; `visages`, `appelsVocaux`,
+`appelsVisages` et `notifications` ne sont accessibles qu'au serveur.
+
+Conséquence : les requêtes Firestore doivent filtrer (`where('enseignantId', isEqualTo: uid)`,
+`where('etudiantId', isEqualTo: uid)`, etc.). Un `get()` de toute la collection est refusé.

@@ -1,17 +1,26 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/theme/app_theme.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
-import 'package:presentia/data/mock_data.dart';
+import 'package:presentia/models/groupe.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/screens/admin/admin_app_bar.dart';
+import 'package:presentia/screens/admin/dialogue_mot_de_passe.dart';
+import 'package:presentia/screens/admin/photo_cache.dart';
+import 'package:presentia/services/comptes_api.dart';
+import 'package:presentia/services/firestore_service.dart';
 
 /// Écran 3 : Création d'un compte (et modification, si on lui passe un
 /// Utilisateur en arguments de la route). Renvoie l'Utilisateur à l'écran
 /// précédent avec Navigator.pop.
-/// Semaine 2 : l'appel à l'API comptes.py remplacera ce retour local.
+///
+/// Règle photo (étudiant) : obligatoire, sauf en modification si une
+/// empreinte existe déjà (sans nouvelle photo, la photo actuelle est conservée).
 class CompteFormScreen extends StatefulWidget {
   const CompteFormScreen({super.key});
 
@@ -30,7 +39,39 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
   Utilisateur? _existant;
   bool _initialise = false;
 
+  List<Groupe> _groupes = [];
+  bool _groupesCharges = false;
+
+  final _picker = ImagePicker();
+  XFile? _photo;
+  Uint8List? _photoOctets;
+  bool _erreurPhoto = false;
+  String? _erreurServeur;
+  bool _verification = false;
+  bool _envoi = false;
+
   bool get _modification => _existant != null;
+
+  bool get _aUnePhoto =>
+      _photoOctets != null ||
+      (_existant != null &&
+          (_existant!.visageEnregistre ||
+              PhotoCache.de(_existant!.id) != null));
+
+  @override
+  void initState() {
+    super.initState();
+    FirestoreService.groupes().then((g) {
+      if (mounted) {
+        setState(() {
+          _groupes = g;
+          _groupesCharges = true;
+        });
+      }
+    }).catchError((_) {
+      if (mounted) setState(() => _groupesCharges = true);
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -60,8 +101,6 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
   // Validateurs
   // ---------------------------------------------------------------------------
 
-  /// Valide un nom ou un prénom : obligatoire, 2 à 50 caractères,
-  /// lettres (latines accentuées ou arabes), espaces, tirets et apostrophes.
   String? _validerNom(String? v) {
     final t = v?.trim() ?? '';
     if (t.isEmpty) return 'Champ obligatoire';
@@ -73,8 +112,6 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
     return null;
   }
 
-  /// Valide une adresse e-mail : obligatoire, longueur max 254,
-  /// format `local@domaine.tld`.
   String? _validerEmail(String? v) {
     final t = v?.trim() ?? '';
     if (t.isEmpty) return 'Champ obligatoire';
@@ -85,29 +122,362 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
     return null;
   }
 
-  /// Valide l'e-mail puis vérifie son unicité (hors modification).
-  String? _emailUnique(String? v) {
-    final erreur = _validerEmail(v);
-    if (erreur != null) return erreur;
-    if (_modification) return null;
-    final t = v!.trim().toLowerCase();
-    final existe = MockData.utilisateurs.any((u) => u.email.toLowerCase() == t);
-    return existe ? 'Cet e-mail est déjà utilisé' : null;
+  /// Le serveur répond 409 si l'e-mail existe déjà : on ne vérifie plus MockData.
+  String? _emailUnique(String? v) => _validerEmail(v);
+
+  Future<void> _enregistrer() async {
+    if (_verification || _envoi) return;
+    final formOk = _formKey.currentState!.validate();
+
+    // Photo obligatoire pour un étudiant, sauf en modification s'il a déjà
+    // une empreinte (la photo actuelle est alors conservée).
+    final photoOk = _role != Role.etudiant ||
+        _photoOctets != null ||
+        (_modification && _existant!.visageEnregistre);
+    if (!photoOk) setState(() => _erreurPhoto = true);
+    if (!formOk || !photoOk) return;
+
+    final nom = _nomCtrl.text.trim();
+    final prenom = _prenomCtrl.text.trim();
+    final email = _emailCtrl.text.trim().toLowerCase();
+    final groupe = _role == Role.etudiant ? _groupeId : null;
+
+    if (_modification) {
+      setState(() => _envoi = true);
+      try {
+        await ComptesApi.modifier(
+          uid: _existant!.id,
+          prenom: prenom,
+          nom: nom,
+          groupeId: groupe,
+          photo: _photoOctets,
+        );
+        if (!mounted) return;
+        final u = Utilisateur(
+          id: _existant!.id,
+          nom: nom,
+          prenom: prenom,
+          email: _existant!.email,
+          role: _role,
+          groupeId: groupe,
+          actif: _existant!.actif,
+          tokenFcm: _existant!.tokenFcm,
+          visageEnregistre:
+              _photoOctets != null || _existant!.visageEnregistre,
+        );
+        if (_photoOctets != null) {
+          PhotoCache.definir(u.id, _photoOctets!);
+        }
+        Navigator.pop(context, u);
+      } on ComptesException catch (e) {
+        if (!mounted) return;
+        setState(() => _envoi = false);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
+    }
+
+    setState(() => _envoi = true);
+    try {
+      final res = await ComptesApi.creer(
+        prenom: prenom,
+        nom: nom,
+        email: email,
+        role: _role.name,
+        groupeId: groupe,
+        photo: _photoOctets,
+      );
+      if (!mounted) return;
+      final u = Utilisateur(
+        id: res.id,
+        nom: nom,
+        prenom: prenom,
+        email: email,
+        role: _role,
+        groupeId: groupe,
+        visageEnregistre: res.visageEnregistre,
+      );
+      if (_photoOctets != null) PhotoCache.definir(u.id, _photoOctets!);
+      await afficherMotDePasse(
+        context,
+        titre: 'Compte créé',
+        email: email,
+        motDePasse: res.motDePasse,
+      );
+      if (!mounted) return;
+      Navigator.pop(context, u);
+    } on ComptesException catch (e) {
+      if (!mounted) return;
+      setState(() => _envoi = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
-  void _enregistrer() {
-    if (!_formKey.currentState!.validate()) return;
-    final utilisateur = Utilisateur(
-      id: _existant?.id ?? 'u-${DateTime.now().millisecondsSinceEpoch}',
-      nom: _nomCtrl.text.trim(),
-      prenom: _prenomCtrl.text.trim(),
-      email: _emailCtrl.text.trim().toLowerCase(),
-      role: _role,
-      groupeId: _role == Role.etudiant ? _groupeId : null,
-      actif: _existant?.actif ?? true,
-      tokenFcm: _existant?.tokenFcm,
+  // ---------------------------------------------------------------------------
+  // Photo du visage
+  // ---------------------------------------------------------------------------
+
+  Future<void> _choisirPhoto(ImageSource source) async {
+    try {
+      final f = await _picker.pickImage(
+        source: source,
+        maxWidth: 1024,
+        imageQuality: 85,
+      );
+      if (f != null && mounted) {
+        final octets = await f.readAsBytes();
+        if (!mounted) return;
+        setState(() => _verification = true);
+        final erreur = await ComptesApi.verifierPhoto(octets);
+        if (!mounted) return;
+        setState(() {
+          _verification = false;
+          _erreurServeur = erreur;
+          if (erreur == null) {
+            _photo = f;
+            _photoOctets = octets;
+            _erreurPhoto = false;
+          }
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Impossible d'accéder à la photo")),
+      );
+    }
+  }
+
+  void _ouvrirChoixPhoto() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Prendre une photo'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _choisirPhoto(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choisir dans la galerie'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _choisirPhoto(ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
     );
-    Navigator.pop(context, utilisateur);
+  }
+
+  // ---------------------------------------------------------------------------
+  // En-tête profil (avatar + photo + messages)
+  // ---------------------------------------------------------------------------
+
+  Widget _enteteProfil() {
+    final estEtudiant = _role == Role.etudiant;
+    final octets = _photoOctets ??
+        (_existant != null ? PhotoCache.de(_existant!.id) : null);
+    final dejaEnregistre = _existant?.visageEnregistre ?? false;
+    // Le rouge n'apparaît qu'à la création, ou si le serveur refuse la photo.
+    final manque = estEtudiant &&
+        ((_erreurPhoto && !_aUnePhoto) || _erreurServeur != null);
+    final couleur = manque ? AppColors.absent : AppColors.primary;
+    const taille = 120.0;
+
+    final String titre;
+    if (!estEtudiant) {
+      titre = 'Compte enseignant';
+    } else if (_photo != null) {
+      titre = 'Photo validée';
+    } else if (dejaEnregistre) {
+      titre = 'Visage déjà enregistré';
+    } else {
+      titre = 'Ajouter la photo du visage';
+    }
+
+    final String sousTitre;
+    if (!estEtudiant) {
+      sousTitre = 'Aucune photo requise';
+    } else if (_modification && dejaEnregistre) {
+      sousTitre = 'Facultatif : sans nouvelle photo, '
+          'la photo actuelle est conservée';
+    } else {
+      sousTitre = 'Visage de face, bien éclairé, une seule personne';
+    }
+
+    final avatar = Container(
+      width: taille + 12,
+      height: taille + 12,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [couleur, couleur.withValues(alpha: 0.3)],
+        ),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white,
+        ),
+        child: CircleAvatar(
+          radius: taille / 2,
+          backgroundColor: AppColors.primary.withValues(alpha: 0.10),
+          backgroundImage: octets != null ? MemoryImage(octets) : null,
+          child: octets == null
+              ? Icon(
+                  !estEtudiant
+                      ? Icons.co_present_outlined
+                      : dejaEnregistre
+                          ? Icons.face
+                          : Icons.person_outline,
+                  size: 56,
+                  color: AppColors.primary,
+                )
+              : null,
+        ),
+      ),
+    );
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+        child: Column(
+          children: [
+            GestureDetector(
+              onTap: estEtudiant && !_verification ? _ouvrirChoixPhoto : null,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  avatar,
+                  if (estEtudiant)
+                    Positioned(
+                      right: 2,
+                      bottom: 2,
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: couleur,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 3),
+                        ),
+                        child: const Icon(
+                          Icons.photo_camera,
+                          size: 18,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (estEtudiant && _photo != null) ...[
+                  const Icon(
+                    Icons.check_circle,
+                    size: 18,
+                    color: AppColors.present,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  titre,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: estEtudiant && _photo != null
+                        ? AppColors.present
+                        : AppColors.primaryDark,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              sousTitre,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: AppColors.neutral),
+            ),
+            if (_verification) ...[
+              const SizedBox(height: 12),
+              const SizedBox(width: 180, child: LinearProgressIndicator()),
+              const SizedBox(height: 6),
+              const Text(
+                'Vérification de la photo…',
+                style: TextStyle(fontSize: 12, color: AppColors.neutral),
+              ),
+            ],
+            if (estEtudiant && _erreurServeur != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  _erreurServeur!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.absent,
+                  ),
+                ),
+              )
+            else if (manque)
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: Text(
+                  'Une photo du visage est obligatoire pour un étudiant',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.absent,
+                  ),
+                ),
+              ),
+            if (estEtudiant) ...[
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: _verification ? null : _ouvrirChoixPhoto,
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: Text(
+                  octets == null
+                      ? 'Prendre ou choisir une photo'
+                      : 'Changer la photo',
+                ),
+              ),
+              // Annule seulement la nouvelle sélection : la photo déjà
+              // enregistrée n'est jamais supprimée.
+              if (_photoOctets != null)
+                TextButton(
+                  onPressed: () => setState(() {
+                    _photo = null;
+                    _photoOctets = null;
+                    _erreurServeur = null;
+                  }),
+                  child: const Text('Annuler la nouvelle photo'),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _titreSection(String texte) => Padding(
@@ -126,10 +496,18 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
     final actif = _role == role;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() {
-          _role = role;
-          if (role != Role.etudiant) _groupeId = null;
-        }),
+        onTap: _modification
+            ? null
+            : () => setState(() {
+                  _role = role;
+                  if (role != Role.etudiant) {
+                    _groupeId = null;
+                    _photo = null;
+                    _photoOctets = null;
+                    _erreurPhoto = false;
+                    _erreurServeur = null;
+                  }
+                }),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 14),
@@ -147,8 +525,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
           ),
           child: Column(
             children: [
-              Icon(icone,
-                  color: actif ? AppColors.primary : AppColors.neutral),
+              Icon(icone, color: actif ? AppColors.primary : AppColors.neutral),
               const SizedBox(height: 4),
               Text(
                 label,
@@ -166,6 +543,9 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final groupeValide =
+        _groupes.any((g) => g.id == _groupeId) ? _groupeId : null;
+
     return Scaffold(
       appBar: AdminAppBar(
         title: _modification ? 'Modifier le compte' : 'Création d’un compte',
@@ -175,103 +555,163 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: CircleAvatar(
-                    radius: 36,
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                    child: Icon(
-                      _modification
-                          ? Icons.manage_accounts_outlined
-                          : Icons.person_add_alt_1,
-                      size: 34,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                _titreSection('Rôle'),
-                Row(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _choixRole(Role.etudiant, 'Étudiant', Icons.school_outlined),
-                    const SizedBox(width: 12),
-                    _choixRole(
-                        Role.enseignant, 'Enseignant', Icons.co_present_outlined),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                _titreSection('Informations'),
-                CustomTextField(
-                  label: 'Nom',
-                  controller: _nomCtrl,
-                  icon: Icons.person_outline,
-                  validator: _validerNom,
-                ),
-                const SizedBox(height: 14),
-                CustomTextField(
-                  label: 'Prénom',
-                  controller: _prenomCtrl,
-                  icon: Icons.person_outline,
-                  validator: _validerNom,
-                ),
-                const SizedBox(height: 14),
-                CustomTextField(
-                  label: 'E-mail',
-                  controller: _emailCtrl,
-                  icon: Icons.email_outlined,
-                  keyboardType: TextInputType.emailAddress,
-                  enabled: !_modification,
-                  validator: _emailUnique,
-                ),
-                if (_role == Role.etudiant) ...[
-                  const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    initialValue: _groupeId,
-                    decoration: const InputDecoration(
-                      labelText: 'Groupe',
-                      prefixIcon: Icon(Icons.groups_outlined),
-                    ),
-                    items: [
-                      for (final g in MockData.groupes)
-                        DropdownMenuItem(value: g.id, child: Text(g.nom)),
-                    ],
-                    onChanged: (v) => _groupeId = v,
-                    validator: (v) => v == null ? 'Choisissez un groupe' : null,
-                  ),
-                ],
-                if (!_modification) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(AppTheme.radius),
-                    ),
-                    child: const Row(
+                    _enteteProfil(),
+                    const SizedBox(height: 24),
+                    _titreSection('Rôle'),
+                    Row(
                       children: [
-                        Icon(Icons.info_outline,
-                            size: 20, color: AppColors.primary),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Le mot de passe initial est généré par le serveur.',
-                            style: TextStyle(fontSize: 13),
-                          ),
+                        _choixRole(
+                          Role.etudiant,
+                          'Étudiant',
+                          Icons.school_outlined,
+                        ),
+                        const SizedBox(width: 12),
+                        _choixRole(
+                          Role.enseignant,
+                          'Enseignant',
+                          Icons.co_present_outlined,
                         ),
                       ],
                     ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                CustomButton(
-                  label: _modification ? 'Enregistrer' : 'Créer le compte',
-                  onPressed: _enregistrer,
+                    const SizedBox(height: 24),
+                    _titreSection('Informations'),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            CustomTextField(
+                              label: 'Nom',
+                              controller: _nomCtrl,
+                              icon: Icons.person_outline,
+                              validator: _validerNom,
+                            ),
+                            const SizedBox(height: 14),
+                            CustomTextField(
+                              label: 'Prénom',
+                              controller: _prenomCtrl,
+                              icon: Icons.person_outline,
+                              validator: _validerNom,
+                            ),
+                            const SizedBox(height: 14),
+                            CustomTextField(
+                              label: 'E-mail',
+                              controller: _emailCtrl,
+                              icon: Icons.email_outlined,
+                              keyboardType: TextInputType.emailAddress,
+                              enabled: !_modification,
+                              validator: _emailUnique,
+                            ),
+                            if (_role == Role.etudiant) ...[
+                              const SizedBox(height: 14),
+                              if (!_groupesCharges)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  child: LinearProgressIndicator(),
+                                )
+                              else if (_groupes.isEmpty)
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.absent
+                                        .withValues(alpha: 0.08),
+                                    borderRadius:
+                                        BorderRadius.circular(AppTheme.radius),
+                                    border: Border.all(
+                                      color: AppColors.absent
+                                          .withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.error_outline,
+                                        size: 20,
+                                        color: AppColors.absent,
+                                      ),
+                                      SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          'Aucun groupe disponible. '
+                                          'Vérifiez la connexion ou demandez '
+                                          'à l\'administrateur de créer des groupes.',
+                                          style: TextStyle(fontSize: 13),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else
+                                DropdownButtonFormField<String>(
+                                  initialValue: groupeValide,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Groupe',
+                                    prefixIcon: Icon(Icons.groups_outlined),
+                                  ),
+                                  items: [
+                                    for (final g in _groupes)
+                                      DropdownMenuItem(
+                                        value: g.id,
+                                        child: Text(g.nom),
+                                      ),
+                                  ],
+                                  onChanged: (v) =>
+                                      setState(() => _groupeId = v),
+                                  validator: (v) => v == null
+                                      ? 'Choisissez un groupe'
+                                      : null,
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (!_modification) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(AppTheme.radius),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline,
+                              size: 20,
+                              color: AppColors.primary,
+                            ),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Le mot de passe initial est généré par le serveur.',
+                                style: TextStyle(fontSize: 13),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    CustomButton(
+                      label: _envoi
+                          ? (_modification ? 'Enregistrement…' : 'Création…')
+                          : (_modification ? 'Enregistrer' : 'Créer le compte'),
+                      onPressed: _enregistrer,
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
