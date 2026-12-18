@@ -5,8 +5,9 @@ import os
 import tempfile
 
 import cv2
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import JSONResponse
+from auth_firebase import enseignant_requis
 
 from reponse_visage import construire_reponse, ligne, valider_reponse
 from visage_service import ressemblance, visages_de_image
@@ -88,7 +89,8 @@ def sante():
 
 
 @router.post("/appel-visage")
-def appel_visage(video: UploadFile = File(...), groupe: str = Form(...)):
+def appel_visage(video: UploadFile = File(...), groupe: str = Form(...),
+                 _uid=Depends(enseignant_requis)):
     try:
         etudiants = json.loads(groupe)
         assert isinstance(etudiants, list) and all(isinstance(e, dict) and "id" in e for e in etudiants)
