@@ -6,6 +6,7 @@ import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
 import 'package:presentia/services/auth_service.dart';
+import 'package:presentia/core/errors/message_erreur.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -49,6 +50,12 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       setState(() {
         _erreur = e.message;
+        _chargement = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _erreur = messageErreur(e);
         _chargement = false;
       });
     }
