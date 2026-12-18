@@ -1,7 +1,13 @@
 # Contrat entre les volets IA
 
-Version 0.4, décidée par P1 après les remarques de P2. Ce fichier est dans `backend/CONTRAT_IA.md`.
+Version 0.5, décidée par P1 après les remarques de P2. Ce fichier est dans `backend/CONTRAT_IA.md`.
 Il ne change qu'avec l'accord de tous ; chaque changement incrémente la version.
+
+## Changements depuis la version 0.4
+
+1. `POST /appel-visage` exige un compte enseignant actif (jeton Firebase). Dépendances partagées dans `backend/auth_firebase.py` : `role_requis`, `admin_requis`, `enseignant_requis`.
+2. `ApiClient` et `ApiException` sont livrés (`lib/core/api/api_client.dart`).
+3. `main.py` monte les routes de comptes.
 
 ## Changements depuis la version 0.3
 
@@ -212,14 +218,14 @@ Les routes de comptes renvoient `{"detail": "texte lisible"}` en cas d'erreur ; 
 
 | Code | Cas                                                                                                       |
 | ---- | --------------------------------------------------------------------------------------------------------- |
-| 401  | Pas de jeton, ou session invalide |
-| 403  | Compte connecté qui n'est pas administrateur                                    |
+| 401  | Pas de jeton, ou session invalide                                                                         |
+| 403  | Compte connecté qui n'est pas administrateur                                                              |
 | 404  | Compte introuvable (modification)                                                                         |
-| 409  | Adresse e-mail déjà utilisée, ou photo qui correspond déjà à un autre compte (règle d'unicité)           |
+| 409  | Adresse e-mail déjà utilisée, ou photo qui correspond déjà à un autre compte (règle d'unicité)            |
 | 422  | Photo refusée (voir le tableau des codes de `PhotoRefusee`), photo absente pour un étudiant, rôle inconnu |
 
-La vérification du jeton Firebase sur `POST /appel-visage` (route de P1) reste à venir (branche `p1-api-securisee`).
-Une couche réseau commune (`ApiClient`, à venir) devra laisser passer le texte de `detail` des erreurs 409 et 422.
+`POST /appel-visage` (route de P1) exige un jeton d'enseignant : 401 sans jeton ou avec une session invalide, 403 pour tout autre rôle ou un compte désactivé. La vérification est dans `backend/auth_firebase.py` (`admin_requis`, `enseignant_requis`).
+Une couche réseau commune (`ApiClient`, livrée dans `lib/core/api/api_client.dart`) laisse passer le texte de `detail` des erreurs 409 et 422.
 
 ## 5. Flutter
 
@@ -230,7 +236,7 @@ Future<ResultatAppelVisage> analyserVideo({
   required String cheminVideo,
 });
 // lève ApiException(message) si le serveur est injoignable ou répond une erreur
-// (ApiException et ApiClient : à venir, branche p1-api-securisee)
+// (ApiException et ApiClient : livrés, lib/core/api/api_client.dart)
 
 class ResultatAppelVisage {
   final List<LigneAppelVocal> lignes;
@@ -242,6 +248,19 @@ class ResultatAppelVisage {
 - L'adresse du serveur est `AppConfig.apiBaseUrl` (fichier de P1, `lib/core/config/app_config.dart`).
 - L'écran 13 (`appel_visage_screen.dart`) appelle `analyserVideo`, puis ouvre l'écran de validation avec
   `ValidationAppelArgs(seanceId, lignes, visagesNonIdentifies)` (décision 1 du rapport P1).
+- Appel conseillé pour `analyserVideo` :
+
+  ```dart
+  final json = await ApiClient.instance.post(
+    '/appel-visage',
+    champs: {'groupe': jsonEncode(groupe)},
+    fichiers: [FichierEnvoi.chemin('video', cheminVideo, 'classe.mp4')],
+    delai: const Duration(seconds: 90),
+  );
+  ```
+
+  `ApiClient` ajoute `Authorization: Bearer <jeton>`, redemande un jeton frais après un 401 (une seule fois) et lève
+  `ApiException(message)`. Il lit `detail` (routes de comptes) et `message` (`/appel-visage`).
 
 ## 6. Dépendances : `requirements_visage.txt` (P1)
 
@@ -263,14 +282,14 @@ pytest
 
 ## 7. Livraisons
 
-| Qui | Quoi                                                                                                      | État                          |
-| --- | --------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| P1  | `PhotoRefusee`, `empreinte_inscription`, `visages_de_image`, mesure du seuil de netteté sur LFW           | Fait                          |
-| P2  | `importer_visages.py` ; règle d'unicité dans `comptes.py`                                                 | Fait, testée                  |
-| P3  | `extraire_images`, `generer_video_test.py`, `evaluer.py`                                                  | Voir le dépôt                 |
-| P5  | `decider`                                                                                                 | Voir le dépôt                 |
-| P4  | `analyserVideo`                                                                                           | Voir le dépôt                 |
-| P1  | `POST /appel-visage` complet ; vérification du jeton Firebase et `ApiClient`                              | Semaine 3                     |
+| Qui | Quoi                                                                                            | État          |
+| --- | ----------------------------------------------------------------------------------------------- | ------------- |
+| P1  | `PhotoRefusee`, `empreinte_inscription`, `visages_de_image`, mesure du seuil de netteté sur LFW | Fait          |
+| P2  | `importer_visages.py` ; règle d'unicité dans `comptes.py`                                       | Fait, testée  |
+| P3  | `extraire_images`, `generer_video_test.py`, `evaluer.py`                                        | Voir le dépôt |
+| P5  | `decider`                                                                                       | Voir le dépôt |
+| P4  | `analyserVideo`                                                                                 | Voir le dépôt |
+| P1  | `POST /appel-visage` complet ; vérification du jeton Firebase et `ApiClient`                    | Semaine 3     |
 
 ## 8. Questions encore ouvertes
 
@@ -278,4 +297,4 @@ pytest
 2. Durée maximale de la vidéo (15 secondes) et taille maximale du fichier.
 3. Les seuils de la décision (reconnu, à vérifier) sont réglés en semaine 3 sur le jeu de test, **avec la contrainte `SEUIL_DOUBLON` ≤ seuil « reconnu »**.
 4. Comment signaler un problème : un message court avec l'erreur exacte.
-5. Branchement du routeur `comptes` dans `main.py` : à faire par P4 (à confirmer).
+5. ~~Branchement du routeur `comptes` dans `main.py`~~ : fait (P1). `main.py` monte `routes_visage` et `comptes` (préfixe `/comptes` défini dans `comptes.py`).

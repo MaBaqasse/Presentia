@@ -62,3 +62,4 @@ backend/cle-firebase.json
 *.mp4
 empreintes_locales.json
 lib/main_admin.dart
+cle-firebase.json
