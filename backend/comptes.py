@@ -4,9 +4,12 @@ import string
 
 import firebase_admin
 import numpy as np
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from firebase_admin import auth, credentials, firestore
 
+# Vérification du jeton Firebase et du rôle : une seule implémentation (P1),
+# partagée avec /appel-visage. Refuse aussi les comptes désactivés.
+from auth_firebase import admin_requis
 from verif_visage import ErreurPhoto, verifier_photo
 
 # Quand P1 livre visage_service.py, l'empreinte réelle est calculée et stockée.
@@ -44,24 +47,6 @@ def _db():
     if not firebase_admin._apps:
         firebase_admin.initialize_app(credentials.Certificate(CLE))
     return firestore.client()
-
-
-def admin_requis(authorization: str | None = Header(None)):
-    """Seul un administrateur connecté peut gérer les comptes."""
-    if os.environ.get("PRESENTIA_SANS_AUTH") == "1":  # tests dans /docs uniquement
-        _db()
-        return "dev"
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(401, "Connexion requise.")
-    try:
-        db = _db()
-        uid = auth.verify_id_token(authorization[7:])["uid"]
-    except Exception:
-        raise HTTPException(401, "Session invalide.")
-    doc = db.collection(COL_UTILISATEURS).document(uid).get()
-    if not doc.exists or doc.to_dict().get("role") != "admin":
-        raise HTTPException(403, "Réservé à l'administrateur.")
-    return uid
 
 
 def _mot_de_passe() -> str:
