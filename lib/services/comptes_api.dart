@@ -1,10 +1,6 @@
-import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:http/http.dart' as http;
-import 'package:presentia/core/config/app_config.dart';
+import 'package:presentia/core/api/api_client.dart';
 
 class ComptesException implements Exception {
   final String message;
@@ -20,75 +16,41 @@ class ResultatCreation {
   const ResultatCreation(this.id, this.motDePasse, this.visageEnregistre);
 }
 
+/// Appels de l'API comptes. Le jeton, le renouvellement après un 401, le délai
+/// et la lecture de `detail` (409, 422...) sont gérés par [ApiClient].
 class ComptesApi {
-  static String get _base => AppConfig.apiBaseUrl;
+  /// Remplaçable dans les tests (client avec un faux jeton ou un faux serveur).
+  static ApiClient client = ApiClient.instance;
 
-  /// Optionnel : permet de remplacer la source du jeton (tests).
-  /// Par défaut, on utilise le jeton de l'utilisateur Firebase connecté.
-  /// Sans jeton, le serveur n'accepte que le mode test (PRESENTIA_SANS_AUTH=1).
-  static Future<String?> Function()? fournisseurJeton;
+  /// La photo passe par le calcul d'empreinte et la comparaison avec les
+  /// autres comptes : on laisse plus de temps que les 30 secondes par défaut.
+  static const _delaiPhoto = Duration(seconds: 60);
 
-  static Future<String?> _jeton() async {
-    final fournisseur = fournisseurJeton;
-    if (fournisseur != null) return fournisseur();
+  /// Traduit l'erreur du client commun en erreur propre aux écrans admin,
+  /// qui l'affichent telle quelle (« Cette photo correspond déjà à un autre
+  /// compte. », « Le visage est trop petit... »).
+  static Future<T> _appel<T>(Future<T> Function() appel) async {
     try {
-      return await FirebaseAuth.instance.currentUser?.getIdToken();
-    } catch (_) {
-      return null;
+      return await appel();
+    } on ApiException catch (e) {
+      throw ComptesException(e.message);
     }
-  }
-
-  static Future<Map<String, String>> _entetes() async {
-    final jeton = await _jeton();
-    return {if (jeton != null) 'Authorization': 'Bearer $jeton'};
-  }
-
-  /// Lit `detail` : texte (erreur métier) ou liste (validation FastAPI).
-  /// On décode en UTF-8 nous-mêmes : sans charset, http lirait du latin1
-  /// et casserait les accents.
-  static String _message(http.Response rep) {
-    try {
-      final corps = jsonDecode(utf8.decode(rep.bodyBytes));
-      final detail = corps is Map ? corps['detail'] : null;
-      if (detail is String) return detail;
-      if (detail is List) return 'Données invalides : vérifiez le formulaire';
-    } catch (_) {}
-    if (rep.statusCode == 401 || rep.statusCode == 403) {
-      return 'Accès refusé : reconnectez-vous en administrateur';
-    }
-    return 'Erreur du serveur (${rep.statusCode})';
-  }
-
-  static Future<http.Response> _appeler(
-      Future<http.Response> Function() appel) async {
-    try {
-      return await appel().timeout(const Duration(seconds: 30));
-    } catch (_) {
-      throw const ComptesException(
-          'Serveur injoignable : vérifiez qu\'il est lancé');
-    }
-  }
-
-  static Future<Map<String, dynamic>> _json(http.Response rep) async {
-    if (rep.statusCode != 200) throw ComptesException(_message(rep));
-    return jsonDecode(utf8.decode(rep.bodyBytes)) as Map<String, dynamic>;
   }
 
   /// Renvoie null si la photo est valide, sinon le message d'erreur.
   static Future<String?> verifierPhoto(Uint8List octets) async {
     try {
-      final entetes = await _entetes();
-      final rep = await _appeler(() async {
-        final req = http.MultipartRequest(
-            'POST', Uri.parse('$_base/comptes/verifier-photo'))
-          ..headers.addAll(entetes)
-          ..files.add(http.MultipartFile.fromBytes('photo', octets,
-              filename: 'photo.jpg'));
-        return http.Response.fromStream(await req.send());
-      });
-      return rep.statusCode == 200 ? null : _message(rep);
-    } on ComptesException catch (e) {
-      return '${e.message} : impossible de vérifier la photo';
+      await client.post(
+        '/comptes/verifier-photo',
+        fichiers: [FichierEnvoi.octets('photo', octets, 'photo.jpg')],
+        delai: _delaiPhoto,
+      );
+      return null;
+    } on ApiException catch (e) {
+      // Pas de statut : le serveur n'a pas répondu (réseau, délai).
+      return e.statut == null
+          ? '${e.message} : impossible de vérifier la photo'
+          : e.message;
     }
   }
 
@@ -99,29 +61,28 @@ class ComptesApi {
     required String role,
     String? groupeId,
     Uint8List? photo,
-  }) async {
-    final entetes = await _entetes();
-    final rep = await _appeler(() async {
-      final req = http.MultipartRequest('POST', Uri.parse('$_base/comptes/creer'))
-        ..headers.addAll(entetes)
-        ..fields.addAll({
+  }) {
+    return _appel(() async {
+      final j = await client.post(
+        '/comptes/creer',
+        champs: {
           'prenom': prenom,
           'nom': nom,
           'email': email,
           'role': role,
           'groupe_id': ?groupeId,
-        });
-      if (photo != null) {
-        req.files.add(http.MultipartFile.fromBytes('photo', photo,
-            filename: 'photo.jpg'));
-      }
-      return http.Response.fromStream(await req.send());
-    });
-    final j = await _json(rep);
-    return ResultatCreation(
+        },
+        fichiers: [
+          if (photo != null) FichierEnvoi.octets('photo', photo, 'photo.jpg'),
+        ],
+        delai: _delaiPhoto,
+      );
+      return ResultatCreation(
         j['id'] as String,
         j['motDePasse'] as String,
-        j['visageEnregistre'] as bool? ?? false);
+        j['visageEnregistre'] as bool? ?? false,
+      );
+    });
   }
 
   static Future<void> modifier({
@@ -130,43 +91,37 @@ class ComptesApi {
     required String nom,
     String? groupeId,
     Uint8List? photo,
-  }) async {
-    final entetes = await _entetes();
-    final rep = await _appeler(() async {
-      final req = http.MultipartRequest(
-          'POST', Uri.parse('$_base/comptes/$uid/modifier'))
-        ..headers.addAll(entetes)
-        ..fields.addAll({
+  }) {
+    return _appel(() async {
+      await client.post(
+        '/comptes/$uid/modifier',
+        champs: {
           'prenom': prenom,
           'nom': nom,
           'groupe_id': ?groupeId,
-        });
-      if (photo != null) {
-        req.files.add(http.MultipartFile.fromBytes('photo', photo,
-            filename: 'photo.jpg'));
-      }
-      return http.Response.fromStream(await req.send());
+        },
+        fichiers: [
+          if (photo != null) FichierEnvoi.octets('photo', photo, 'photo.jpg'),
+        ],
+        delai: _delaiPhoto,
+      );
     });
-    await _json(rep);
   }
 
-  static Future<void> _action(String uid, String action) async {
-    final entetes = await _entetes();
-    final rep = await _appeler(() =>
-        http.post(Uri.parse('$_base/comptes/$uid/$action'), headers: entetes));
-    await _json(rep);
+  static Future<void> _action(String uid, String action) {
+    return _appel(() async {
+      await client.post('/comptes/$uid/$action');
+    });
   }
 
   static Future<void> desactiver(String uid) => _action(uid, 'desactiver');
   static Future<void> reactiver(String uid) => _action(uid, 'reactiver');
 
   /// Renvoie le nouveau mot de passe, à montrer une seule fois.
-  static Future<String> reinitialiser(String uid) async {
-    final entetes = await _entetes();
-    final rep = await _appeler(() => http.post(
-        Uri.parse('$_base/comptes/$uid/reinitialiser'),
-        headers: entetes));
-    final j = await _json(rep);
-    return j['motDePasse'] as String;
+  static Future<String> reinitialiser(String uid) {
+    return _appel(() async {
+      final j = await client.post('/comptes/$uid/reinitialiser');
+      return j['motDePasse'] as String;
+    });
   }
 }
