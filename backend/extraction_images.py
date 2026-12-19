@@ -2,7 +2,7 @@
 
 Entrée : un fichier vidéo et le nombre d'images voulu (3 ou 4).
 Sortie : une liste de dictionnaires, une par image gardée :
-    {"image": tableau BGR uint8, "instant": secondes, "nettete": nombre}
+    {"image": tableau BGR uint8, "instant_s": secondes, "nettete": nombre}
 
 La vidéo est découpée en tranches de durée égale ; dans chaque tranche on
 garde l'image la plus nette (variance du Laplacien). Une tranche dont la
@@ -17,7 +17,7 @@ from pathlib import Path
 import cv2
 
 DUREE_MIN = 1.0       # secondes
-DUREE_MAX = 30.0      # protège le serveur ; le rapport prévoit 10 à 15 s
+DUREE_MAX = 16.0      # CONTRAT_IA : 15 s au plus (1 s de tolérance)
 SEUIL_NETTETE = 60.0  # à régler en semaine 3 sur les vidéos de test
 CANDIDATES = 8        # images examinées par tranche
 LARGEUR_MESURE = 640  # la netteté se mesure toujours à la même taille
@@ -72,7 +72,7 @@ def extraire_images(chemin_video, nb_images: int = 4,
                 if meilleure is None or score > meilleure["nettete"]:
                     meilleure = {
                         "image": image,
-                        "instant": round(numero / cadence, 2),
+                        "instant_s": round(numero / cadence, 2),
                         "nettete": round(score, 1),
                     }
             if meilleure is not None and meilleure["nettete"] >= seuil:
@@ -95,6 +95,6 @@ if __name__ == "__main__":
     dossier = Path(args.sortie)
     dossier.mkdir(exist_ok=True)
     for n, r in enumerate(extraire_images(args.video, args.nb), start=1):
-        fichier = dossier / f"image{n}_{r['instant']}s.jpg"
+        fichier = dossier / f"image{n}_{r['instant_s']}s.jpg"
         cv2.imwrite(str(fichier), r["image"])
-        print(f"{fichier.name} : instant {r['instant']} s, netteté {r['nettete']}")
+        print(f"{fichier.name} : instant {r['instant_s']} s, netteté {r['nettete']}")
