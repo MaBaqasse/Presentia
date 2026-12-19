@@ -5,6 +5,11 @@ import 'package:presentia/core/config/app_config.dart';
 import 'package:presentia/data/mock_data.dart';
 import 'package:presentia/models/ligne_appel_vocal.dart';
 
+/// Délai d'attente de l'analyse : 2 x le temps mesuré, au moins 60 s.
+/// Mesure actuelle : moins d'une seconde pour 12 visages (vidéo de test).
+/// À ajuster avec une vraie vidéo de 15 s sur l'ordinateur de la démonstration.
+const Duration delaiAnalyse = Duration(seconds: 60);
+
 class ResultatAppelVisage {
   final List<LigneAppelVocal> lignes;
   final int visagesNonIdentifies;
@@ -35,7 +40,7 @@ Future<ResultatAppelVisage> analyserVideo({
       '/appel-visage',
       champs: {'groupe': jsonEncode(groupe)},
       fichiers: [FichierEnvoi.chemin('video', cheminVideo, 'classe.mp4')],
-      delai: const Duration(seconds: 90),
+      delai: delaiAnalyse,
     );
     return ResultatAppelVisage(
       lignes: (json['lignes'] as List)
