@@ -5,6 +5,7 @@ import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/services/auth_service.dart';
+import 'package:presentia/core/widgets/app_bar_custom.dart';
 
 /// Enveloppe un écran protégé :
 /// - pas de session : retour à la connexion ;
@@ -31,7 +32,7 @@ class GardeRoute extends StatelessWidget {
 
     if (!roles.contains(user.role)) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Accès refusé')),
+        appBar: const AppBarCustom(title: 'Accès refusé'),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),

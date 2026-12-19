@@ -5,6 +5,7 @@ import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
 import 'package:presentia/services/auth_service.dart';
+import 'package:presentia/core/widgets/app_bar_custom.dart';
 
 class MotDePasseOublieScreen extends StatefulWidget {
   const MotDePasseOublieScreen({super.key});
@@ -57,7 +58,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Mot de passe oublié')),
+      appBar: const AppBarCustom(title: 'Mot de passe oublié'),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
