@@ -78,4 +78,7 @@ class AuthService extends ChangeNotifier {
     _utilisateur = null;
     notifyListeners();
   }
+
+  /// Vérifie si la session est toujours valide.
+  Future<bool> verifierSession() async => estConnecte;
 }
