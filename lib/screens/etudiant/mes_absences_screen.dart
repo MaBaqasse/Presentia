@@ -1,13 +1,183 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:presentia/core/routes/app_routes.dart';
+import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/app_bar_custom.dart';
+import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/core/widgets/status_chip.dart';
+import 'package:presentia/models/absence.dart';
+import 'package:presentia/models/reclamation.dart';
+import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
+import 'package:presentia/services/auth_service.dart';
+import 'package:presentia/services/seance_service.dart';
 
-class MesAbsencesScreen extends StatelessWidget {
+String _jour(DateTime d) => '${'${d.day}'.padLeft(2, '0')}/'
+    '${'${d.month}'.padLeft(2, '0')}/${d.year}';
+
+class MesAbsencesScreen extends StatefulWidget {
   const MesAbsencesScreen({super.key});
+  @override
+  State<MesAbsencesScreen> createState() => _MesAbsencesScreenState();
+}
+
+class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
+  Stream<List<Absence>>? _absences;
+  Stream<List<Reclamation>>? _reclamations;
+  Stream<List<NotificationApp>>? _notifications;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_absences == null) {
+      final id = context.read<AuthService>().utilisateur?.id ?? '';
+      _absences = SeanceService.absencesDeEtudiant(id);
+      _reclamations = SeanceService.reclamationsDeEtudiant(id);
+      _notifications = SeanceService.notificationsDeEtudiant(id);
+    }
+  }
+
+  Widget _bandeau() => StreamBuilder<List<NotificationApp>>(
+        stream: _notifications,
+        builder: (context, snap) {
+          final nonLues = (snap.data ?? []).where((n) => !n.lue).toList();
+          if (nonLues.isEmpty) return const SizedBox.shrink();
+          final n = nonLues.first;
+          return Card(
+            color: AppColors.primary.withValues(alpha: 0.1),
+            child: ListTile(
+              leading:
+                  const Icon(Icons.notifications_active, color: AppColors.primary),
+              title: Text(n.message),
+              subtitle: nonLues.length > 1
+                  ? Text('+ ${nonLues.length - 1} autre(s) notification(s)')
+                  : null,
+              trailing: IconButton(
+                tooltip: 'Marquer comme lue',
+                icon: const Icon(Icons.close),
+                onPressed: () => SeanceService.marquerNotificationLue(n.id),
+              ),
+            ),
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Mes absences')),
-      body: const Center(child: Text('À compléter par P5')),
+      appBar: const AppBarCustom(
+          title: 'Mes absences', showBackButton: false, showLogout: true),
+      body: Largeur(
+        child: StreamBuilder<List<Absence>>(
+          stream: _absences,
+          builder: (context, a) {
+            if (a.hasError) return EtatVide('Erreur : ${a.error}');
+            if (!a.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            return StreamBuilder<List<Reclamation>>(
+              stream: _reclamations,
+              builder: (context, r) {
+                final recl = {for (final x in r.data ?? <Reclamation>[]) x.id: x};
+                final liste = a.data!
+                    .where((x) => x.statut != StatutAbsence.present)
+                    .toList();
+                return ListView(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  children: [
+                    _bandeau(),
+                    if (liste.isEmpty) const EtatVide('Aucune absence'),
+                    for (final x in liste)
+                      _CarteAbsence(
+                          key: ValueKey(x.id), absence: x, reclamation: recl[x.id]),
+                  ],
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _CarteAbsence extends StatefulWidget {
+  const _CarteAbsence({super.key, required this.absence, this.reclamation});
+  final Absence absence;
+  final Reclamation? reclamation;
+  @override
+  State<_CarteAbsence> createState() => _CarteAbsenceState();
+}
+
+class _CarteAbsenceState extends State<_CarteAbsence> {
+  late final Future<ContexteReclamation> _ctx =
+      SeanceService.contexteSeance(widget.absence.seanceId);
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.absence;
+    final rec = widget.reclamation;
+    final Object? reponse = rec?.reponse;
+
+    final StatusChip puce;
+    var peutReclamer = false;
+    if (a.statut == StatutAbsence.annulee) {
+      puce = const StatusChip(type: StatusType.present, label: 'Absence annulée');
+    } else if (rec == null) {
+      puce = const StatusChip(type: StatusType.absent, label: 'Absent');
+      peutReclamer = true;
+    } else {
+      puce = switch (rec.statut) {
+        StatutReclamation.enAttente =>
+          const StatusChip(type: StatusType.pending, label: 'En attente'),
+        StatutReclamation.acceptee =>
+          const StatusChip(type: StatusType.present, label: 'Acceptée'),
+        StatutReclamation.refusee =>
+          const StatusChip(type: StatusType.absent, label: 'Refusée'),
+      };
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: FutureBuilder<ContexteReclamation>(
+          future: _ctx,
+          builder: (context, snap) {
+            final c = snap.data;
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    const Pastille(icone: Icons.event_busy),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(c?.module ?? '…', style: styleTitre),
+                            if (c?.date != null) Text(_jour(c!.date!)),
+                          ]),
+                    ),
+                    puce,
+                  ]),
+                  if (reponse != null && '$reponse'.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text('Réponse : $reponse',
+                        style: const TextStyle(color: AppColors.neutral)),
+                  ],
+                  if (peutReclamer) ...[
+                    const SizedBox(height: 12),
+                    CustomButton(
+                      label: 'Réclamer',
+                      outlined: true,
+                      onPressed: () => Navigator.pushNamed(
+                          context, AppRoutes.reclamationForm,
+                          arguments: a.id),
+                    ),
+                  ],
+                ]);
+          },
+        ),
+      ),
     );
   }
 }
