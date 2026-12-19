@@ -3,12 +3,13 @@
 import json
 import os
 import tempfile
+import time
 
 import cv2
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import JSONResponse
-from auth_firebase import enseignant_requis
 
+from auth_firebase import enseignant_requis
 from reponse_visage import construire_reponse, ligne, valider_reponse
 from visage_service import ressemblance, visages_de_image
 
@@ -102,16 +103,24 @@ def appel_visage(video: UploadFile = File(...), groupe: str = Form(...),
         with os.fdopen(descripteur, "wb") as f:
             f.write(video.file.read())
 
+        t0 = time.perf_counter()
         try:
             images = (extraire_images or _extraire_simple)(chemin)
         except Exception as erreur:  # ErreurVideo (P3) ou vidéo illisible
             return _erreur(422, "video_illisible", str(erreur) or "Vidéo illisible.")
+        t1 = time.perf_counter()
 
         visages_par_image = [visages_de_image(i["image"]) for i in images]
+        t2 = time.perf_counter()
         if not any(visages_par_image):
             return _erreur(422, "aucun_visage_detecte", "Aucun visage détecté dans la vidéo.")
 
         reponse = (decider or _decider_simple)(visages_par_image, etudiants, _empreintes())
+        t3 = time.perf_counter()
+        # Seulement des durées, aucune donnée personnelle.
+        print(f"[appel-visage] extraction {t1 - t0:.1f}s, détection+empreintes {t2 - t1:.1f}s, "
+              f"décision {t3 - t2:.1f}s, total {t3 - t0:.1f}s")
+
         try:
             valider_reponse(reponse)  # contrôle aussi le travail de P5
         except ValueError as erreur:
