@@ -2,6 +2,7 @@
 
 Serveur Python (FastAPI) : comptes, notifications, appel vocal et appel par visages.
 Les règles entre les volets sont dans `CONTRAT_IA.md`.
+**Ne jamais définir `PRESENTIA_SANS_AUTH=1` le jour de la démonstration** : il désactive la vérification du jeton.
 
 ## Installer le volet visages (P1)
 
