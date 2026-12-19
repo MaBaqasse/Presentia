@@ -44,6 +44,7 @@ Future<void> main() async {
     final AuthService auth =
       (authSimulee && kDebugMode) ? AuthService() : FirebaseAuthService();
   await auth.restaurerSession(); // rouvre la session si quelqu'un est connecté
+  await auth.verifierSession();
 
   runApp(
     ChangeNotifierProvider<AuthService>.value(
