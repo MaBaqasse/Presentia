@@ -45,6 +45,14 @@ SCORE_MIN_DETECTION = 0.8
 NMS_SEUIL = 0.3
 TOP_K = 5000
 
+# Images de la classe : réglages propres (la photo d'inscription garde SCORE_MIN_DETECTION).
+# À modifier seulement après mesure avec scripts/mesurer_detection.py.
+SCORE_MIN_CLASSE = 0.8      # score YuNet minimal pour un visage de la classe
+MORCEAUX_CLASSE = None      # None, ou (colonnes, lignes) : ex. (2, 2) pour détecter par morceaux
+RECOUVREMENT_MORCEAUX = 0.2 # marge ajoutée de chaque côté d'un morceau (part de sa taille)
+NMS_FUSION_IOU = 0.4        # deux boîtes qui se recouvrent plus que ça sont le même visage
+NMS_FUSION_INCLUSION = 0.7  # ... ou si l'une est incluse à plus de 70 % dans l'autre
+
 # Images de la classe (extraites de la vidéo) : on ne réduit que les très grandes images,
 # parce que les visages du fond de la classe sont petits.
 TAILLE_MAX_CLASSE = 1920
@@ -115,13 +123,15 @@ def _charger() -> None:
     _reconnaisseur = cv2.FaceRecognizerSF.create(sface, "")
 
 
-def _detecter(image: np.ndarray) -> np.ndarray:
+def _detecter(image: np.ndarray, score_min: float | None = None) -> np.ndarray:
     """Détection YuNet. Renvoie un tableau (n, 15) : x, y, largeur, hauteur,
-    10 coordonnées de repères du visage, puis le score."""
+    10 coordonnées de repères du visage, puis le score.
+    score_min : None = SCORE_MIN_DETECTION."""
     with _verrou:
         _charger()
         hauteur, largeur = image.shape[:2]
         _detecteur.setInputSize((int(largeur), int(hauteur)))
+        _detecteur.setScoreThreshold(SCORE_MIN_DETECTION if score_min is None else float(score_min))
         _, visages = _detecteur.detect(image)
     if visages is None:
         return np.empty((0, 15), dtype=np.float32)
@@ -299,14 +309,93 @@ def empreinte_inscription(octets_image: bytes, *, seuil_nettete: float | None = 
 
 
 # ---------------------------------------------------------------------------
+# Détection par morceaux (images de la classe)
+# ---------------------------------------------------------------------------
+
+
+def _appel_detecter(image: np.ndarray, score_min) -> np.ndarray:
+    return _detecter(image) if score_min is None else _detecter(image, score_min)
+
+
+def _decoupe(taille: int, n: int, recouvrement: float) -> list[tuple[int, int]]:
+    if n <= 1:
+        return [(0, taille)]
+    pas = taille / n
+    marge = pas * recouvrement
+    return [(int(max(0, i * pas - marge)), int(min(taille, (i + 1) * pas + marge))) for i in range(n)]
+
+
+def _recouvrement(a, b) -> tuple[float, float]:
+    """(IoU, part de la plus petite boîte contenue dans l'autre)."""
+    ax0, ay0, ax1, ay1 = a[0], a[1], a[0] + a[2], a[1] + a[3]
+    bx0, by0, bx1, by1 = b[0], b[1], b[0] + b[2], b[1] + b[3]
+    largeur = max(0.0, min(ax1, bx1) - max(ax0, bx0))
+    hauteur = max(0.0, min(ay1, by1) - max(ay0, by0))
+    inter = largeur * hauteur
+    aire_a, aire_b = a[2] * a[3], b[2] * b[3]
+    union = aire_a + aire_b - inter
+    iou = inter / union if union > 0 else 0.0
+    inclusion = inter / min(aire_a, aire_b) if min(aire_a, aire_b) > 0 else 0.0
+    return float(iou), float(inclusion)
+
+
+def _fusion_nms(visages: np.ndarray) -> np.ndarray:
+    """Garde le meilleur score parmi les boîtes qui désignent le même visage."""
+    if len(visages) <= 1:
+        return visages
+    gardes: list[int] = []
+    for i in np.argsort(-visages[:, 14]):
+        meme = False
+        for j in gardes:
+            iou, inclusion = _recouvrement(visages[i], visages[j])
+            if iou > NMS_FUSION_IOU or inclusion > NMS_FUSION_INCLUSION:
+                meme = True
+                break
+        if not meme:
+            gardes.append(int(i))
+    return visages[gardes]
+
+
+def _detecter_morceaux(image: np.ndarray, score_min, colonnes: int, lignes: int) -> np.ndarray:
+    """Détection sur l'image entière puis sur chaque morceau (avec recouvrement) ;
+    les boîtes et repères sont ramenés dans les coordonnées de l'image entière."""
+    hauteur, largeur = image.shape[:2]
+    toutes = [_appel_detecter(image, score_min)]
+    for y0, y1 in _decoupe(hauteur, lignes, RECOUVREMENT_MORCEAUX):
+        for x0, x1 in _decoupe(largeur, colonnes, RECOUVREMENT_MORCEAUX):
+            morceau = np.ascontiguousarray(image[y0:y1, x0:x1])
+            if morceau.shape[0] < 32 or morceau.shape[1] < 32:
+                continue
+            visages = _appel_detecter(morceau, score_min).copy()
+            if len(visages):
+                visages[:, [0, 4, 6, 8, 10, 12]] += x0
+                visages[:, [1, 5, 7, 9, 11, 13]] += y0
+            toutes.append(visages)
+    return _fusion_nms(np.concatenate(toutes, axis=0))
+
+
+def _detecter_classe(image: np.ndarray, score_min=None, morceaux=None) -> np.ndarray:
+    """Détection des visages d'une image de la classe, avec les réglages SCORE_MIN_CLASSE / MORCEAUX_CLASSE."""
+    score = SCORE_MIN_CLASSE if score_min is None else score_min
+    if score == SCORE_MIN_DETECTION:
+        score = None  # réglage par défaut de YuNet
+    grille = MORCEAUX_CLASSE if morceaux is None else morceaux
+    if grille:
+        return _detecter_morceaux(image, score, int(grille[0]), int(grille[1]))
+    return _appel_detecter(image, score)
+
+
+# ---------------------------------------------------------------------------
 # Images de la classe
 # ---------------------------------------------------------------------------
 
 
-def visages_de_image(image: np.ndarray) -> list[dict]:
+def visages_de_image(image: np.ndarray, *, score_min: float | None = None, morceaux=None) -> list[dict]:
     """Tous les visages d'une image de la classe.
 
     image : tableau NumPy uint8 de forme (hauteur, largeur, 3), en BGR.
+    score_min et morceaux : réglages facultatifs de la détection
+    (défaut : SCORE_MIN_CLASSE et MORCEAUX_CLASSE).
     Renvoie une liste de {"boite": [x, y, largeur, hauteur], "score": float, "empreinte": [128 nombres]}.
     La boîte est exprimée dans les coordonnées de l'image reçue.
     """
@@ -322,7 +411,7 @@ def visages_de_image(image: np.ndarray) -> list[dict]:
         )
     reduite, echelle = _reduire(image, TAILLE_MAX_CLASSE)
     resultats = []
-    for visage in _detecter(reduite):
+    for visage in _detecter_classe(reduite, score_min, morceaux):
         x, y, largeur, hauteur = (float(v) / echelle for v in visage[:4])
         resultats.append(
             {

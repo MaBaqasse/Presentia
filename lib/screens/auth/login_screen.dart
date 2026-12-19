@@ -7,6 +7,7 @@ import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
 import 'package:presentia/services/auth_service.dart';
 import 'package:presentia/core/errors/message_erreur.dart';
+import 'package:presentia/core/widgets/reglages_serveur_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -77,10 +78,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Center(
-                      child: Image.asset(
-                        'assets/images/logo.png',
-                        width: 160,
-                        height: 160,
+                      child: GestureDetector(
+                        onLongPress: () => afficherReglagesServeur(context),
+                        child: Image.asset(
+                          'assets/images/logo.png',
+                          width: 160,
+                          height: 160,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),
