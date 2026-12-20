@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/theme/app_theme.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
@@ -97,6 +98,17 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
     super.dispose();
   }
 
+  /// Texte lisible pour une erreur : le message de l'API comptes tel quel,
+  /// sinon le message traduit par messageErreur (jamais le texte brut).
+  String _texteErreur(Object e) =>
+      e is ComptesException ? e.message : messageErreur(e);
+
+  void _afficher(String texte) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(texte)));
+  }
+
   // ---------------------------------------------------------------------------
   // Validateurs
   // ---------------------------------------------------------------------------
@@ -169,12 +181,10 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
           PhotoCache.definir(u.id, _photoOctets!);
         }
         Navigator.pop(context, u);
-      } on ComptesException catch (e) {
+      } catch (e) {
         if (!mounted) return;
         setState(() => _envoi = false);
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(e.message)));
+        _afficher(_texteErreur(e));
       }
       return;
     }
@@ -208,12 +218,10 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
       );
       if (!mounted) return;
       Navigator.pop(context, u);
-    } on ComptesException catch (e) {
+    } catch (e) {
       if (!mounted) return;
       setState(() => _envoi = false);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(e.message)));
+      _afficher(_texteErreur(e));
     }
   }
 
@@ -244,11 +252,11 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
           }
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Impossible d'accéder à la photo")),
-      );
+      // Sans ceci, une erreur réseau laisserait « Vérification… » affichée.
+      setState(() => _verification = false);
+      _afficher(_texteErreur(e));
     }
   }
 

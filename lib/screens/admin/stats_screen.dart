@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/theme/app_theme.dart';
+import 'package:presentia/core/widgets/chargement_view.dart';
+import 'package:presentia/core/widgets/erreur_view.dart';
+import 'package:presentia/core/widgets/vide_view.dart';
 import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/groupe.dart';
 import 'package:presentia/models/module.dart';
@@ -21,8 +24,9 @@ class StatsScreen extends StatefulWidget {
 
 class _StatsScreenState extends State<StatsScreen> {
   late Future<(List<Groupe>, List<Module>)> _reference;
-  late final Stream<List<Seance>> _seances;
-  late final Stream<List<Absence>> _absences;
+  // Non finals : « Réessayer » recrée les flux après une erreur.
+  late Stream<List<Seance>> _seances;
+  late Stream<List<Absence>> _absences;
   String? _groupeId;
 
   @override
@@ -91,27 +95,6 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  Widget _message(String texte, {VoidCallback? reessayer}) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(texte, textAlign: TextAlign.center),
-            if (reessayer != null) ...[
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: reessayer,
-                child: const Text('Réessayer'),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -126,17 +109,26 @@ class _StatsScreenState extends State<StatsScreen> {
           future: _reference,
           builder: (context, ref) {
             if (ref.hasError) {
-              return _message(
-                'Impossible de charger les groupes et modules.',
-                reessayer: () => setState(() => _reference = _charger()),
+              return ErreurView(
+                erreur: ref.error!,
+                onRetry: () => setState(() => _reference = _charger()),
               );
             }
             if (!ref.hasData) {
-              return const Center(child: CircularProgressIndicator());
+              return const ChargementView();
             }
             final (groupes, modules) = ref.data!;
             if (groupes.isEmpty) {
-              return _message('Aucun groupe enregistré.');
+              return const VideView(
+                message: 'Aucun groupe enregistré.',
+                icone: Icons.groups_outlined,
+              );
+            }
+            if (modules.isEmpty) {
+              return const VideView(
+                message: 'Aucun module enregistré.',
+                icone: Icons.menu_book_outlined,
+              );
             }
             _groupeId ??= groupes.first.id;
             return _contenu(groupes, modules);
@@ -190,13 +182,17 @@ class _StatsScreenState extends State<StatsScreen> {
                 ),
                 const SizedBox(height: 16),
                 if (erreur)
-                  _message(
-                    'Impossible de lire les absences (droits ou réseau).',
+                  ErreurView(
+                    erreur: (snapSeances.error ?? snapAbsences.error)!,
+                    onRetry: () => setState(() {
+                      _seances = FirestoreService.seances();
+                      _absences = FirestoreService.absences();
+                    }),
                   )
                 else if (!charge)
                   const Padding(
                     padding: EdgeInsets.all(32),
-                    child: Center(child: CircularProgressIndicator()),
+                    child: ChargementView(),
                   )
                 else ...[
                   Row(
@@ -211,6 +207,14 @@ class _StatsScreenState extends State<StatsScreen> {
                       ),
                     ],
                   ),
+                  if (total == 0) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Aucune absence enregistrée pour ce groupe.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.neutral),
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   const Text(
                     'Absences par module',

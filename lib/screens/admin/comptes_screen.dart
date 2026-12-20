@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/theme/app_theme.dart';
+import 'package:presentia/core/widgets/chargement_view.dart';
+import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/widgets/status_chip.dart';
+import 'package:presentia/core/widgets/vide_view.dart';
 import 'package:presentia/models/groupe.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/screens/admin/admin_app_bar.dart';
@@ -23,7 +27,8 @@ class ComptesScreen extends StatefulWidget {
 }
 
 class _ComptesScreenState extends State<ComptesScreen> {
-  late final Stream<List<Utilisateur>> _flux = FirestoreService.utilisateurs();
+  // Non final : « Réessayer » recrée le flux après une erreur.
+  late Stream<List<Utilisateur>> _flux = FirestoreService.utilisateurs();
   List<Groupe> _groupes = [];
 
   Role _onglet = Role.etudiant;
@@ -77,6 +82,11 @@ class _ComptesScreenState extends State<ComptesScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(texte)));
   }
+
+  /// Texte lisible pour une erreur : le message de l'API comptes tel quel,
+  /// sinon le message traduit par messageErreur (jamais le texte brut).
+  String _texteErreur(Object e) =>
+      e is ComptesException ? e.message : messageErreur(e);
 
   Future<void> _creer() async {
     final resultat = await Navigator.pushNamed(context, AppRoutes.compteForm);
@@ -133,9 +143,9 @@ class _ComptesScreenState extends State<ComptesScreen> {
       } else {
         await ComptesApi.reactiver(u.id);
       }
-    } on ComptesException catch (e) {
+    } catch (e) {
       if (!mounted) return;
-      _message(e.message);
+      _message(_texteErreur(e));
       return;
     }
     if (!mounted) return;
@@ -166,9 +176,9 @@ class _ComptesScreenState extends State<ComptesScreen> {
       if (!mounted) return;
       await afficherMotDePasse(context,
           titre: 'Nouveau mot de passe', email: u.email, motDePasse: mdp);
-    } on ComptesException catch (e) {
+    } catch (e) {
       if (!mounted) return;
-      _message(e.message);
+      _message(_texteErreur(e));
     }
   }
 
@@ -191,19 +201,14 @@ class _ComptesScreenState extends State<ComptesScreen> {
           stream: _flux,
           builder: (context, snap) {
             if (snap.hasError) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: SelectableText(
-                    'Erreur : ${snap.error}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.neutral),
-                  ),
-                ),
+              return ErreurView(
+                erreur: snap.error!,
+                onRetry: () =>
+                    setState(() => _flux = FirestoreService.utilisateurs()),
               );
             }
             if (!snap.hasData) {
-              return const Center(child: CircularProgressIndicator());
+              return const ChargementView();
             }
             final comptes =
                 snap.data!.where((u) => u.role != Role.admin).toList();
@@ -212,6 +217,13 @@ class _ComptesScreenState extends State<ComptesScreen> {
         ),
       ),
     );
+  }
+
+  String _messageVide() {
+    if (_recherche.trim().isNotEmpty) return 'Aucun utilisateur trouvé';
+    return _onglet == Role.etudiant
+        ? 'Aucun étudiant pour le moment.\nAppuyez sur « Nouveau compte ».'
+        : 'Aucun enseignant pour le moment.\nAppuyez sur « Nouveau compte ».';
   }
 
   Widget _contenu(List<Utilisateur> comptes) {
@@ -248,19 +260,7 @@ class _ComptesScreenState extends State<ComptesScreen> {
         const SizedBox(height: 8),
         Expanded(
           child: liste.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.search_off,
-                          size: 56,
-                          color: AppColors.neutral.withValues(alpha: 0.6)),
-                      const SizedBox(height: 8),
-                      const Text('Aucun utilisateur trouvé',
-                          style: TextStyle(color: AppColors.neutral)),
-                    ],
-                  ),
-                )
+              ? VideView(message: _messageVide())
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
                   itemCount: liste.length,

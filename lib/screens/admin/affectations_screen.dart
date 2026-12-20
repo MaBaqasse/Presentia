@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/core/widgets/erreur_view.dart';
+import 'package:presentia/core/widgets/vide_view.dart';
 import 'package:presentia/models/affectation.dart';
 import 'package:presentia/models/groupe.dart';
 import 'package:presentia/models/module.dart';
@@ -27,9 +31,10 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
   List<Module> _modules = [];
   List<Groupe> _groupes = [];
   bool _chargement = true;
-  String? _erreur;
+  Object? _erreur;
 
-  late final Stream<List<Affectation>> _flux = FirestoreService.affectations();
+  // Non final : « Réessayer » recrée le flux après une erreur.
+  late Stream<List<Affectation>> _flux = FirestoreService.affectations();
   StreamSubscription<List<Utilisateur>>? _abonnementEnseignants;
 
   String? _enseignantId;
@@ -86,17 +91,17 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
           });
           if (!premier.isCompleted) premier.complete();
         },
-        onError: (_) {
-          if (!premier.isCompleted) premier.completeError('erreur');
+        onError: (Object e) {
+          if (!premier.isCompleted) premier.completeError(e);
         },
       );
       await premier.future;
       if (!mounted) return;
       setState(() => _chargement = false);
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
-        _erreur = 'Impossible de lire Firestore';
+        _erreur = e;
         _chargement = false;
       });
     }
@@ -162,10 +167,10 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
         _reinit++;
       });
       _message('Affectation ajoutée');
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() => _envoi = false);
-      _message("Échec de l'enregistrement");
+      _message(messageErreur(e));
     }
   }
 
@@ -174,11 +179,18 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
       await FirestoreService.supprimerAffectation(a.id);
       if (!mounted) return;
       _message('Affectation supprimée');
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      _message('Échec de la suppression');
+      _message(messageErreur(e));
     }
   }
+
+  /// Listes vides qui empêchent de créer une affectation.
+  List<String> _manques() => [
+        if (_enseignants.isEmpty) 'enseignant actif',
+        if (_modules.isEmpty) 'module',
+        if (_groupes.isEmpty) 'groupe',
+      ];
 
   Widget _formulaire() {
     return Card(
@@ -247,6 +259,14 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
               ],
               onChanged: (v) => _groupeId = v,
             ),
+            if (_manques().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Impossible d’affecter : aucun ${_manques().join(', aucun ')} '
+                'disponible.',
+                style: const TextStyle(fontSize: 13, color: AppColors.pending),
+              ),
+            ],
             const SizedBox(height: 16),
             CustomButton(
               label: _envoi ? 'Enregistrement…' : 'Affecter',
@@ -291,19 +311,11 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
         ),
         const SizedBox(height: 10),
         if (affectations.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: Column(
-                children: [
-                  Icon(Icons.assignment_outlined,
-                      size: 52,
-                      color: AppColors.neutral.withValues(alpha: 0.6)),
-                  const SizedBox(height: 8),
-                  const Text('Aucune affectation pour le moment.',
-                      style: TextStyle(color: AppColors.neutral)),
-                ],
-              ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: VideView(
+              message: 'Aucune affectation pour le moment.',
+              icone: Icons.assignment_outlined,
             ),
           ),
         for (final a in affectations)
@@ -349,19 +361,9 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
       ),
       body: SafeArea(
         child: _chargement
-            ? const Center(child: CircularProgressIndicator())
+            ? const ChargementView()
             : _erreur != null
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_erreur!),
-                        const SizedBox(height: 8),
-                        TextButton(
-                            onPressed: _charger, child: const Text('Réessayer')),
-                      ],
-                    ),
-                  )
+                ? ErreurView(erreur: _erreur!, onRetry: _charger)
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     keyboardDismissBehavior:
@@ -373,12 +375,17 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
                         stream: _flux,
                         builder: (context, snap) {
                           if (snap.hasError) {
-                            return const Text(
-                                'Impossible de lire les affectations');
+                            return ErreurView(
+                              erreur: snap.error!,
+                              onRetry: () => setState(() =>
+                                  _flux = FirestoreService.affectations()),
+                            );
                           }
                           if (!snap.hasData) {
-                            return const Center(
-                                child: CircularProgressIndicator());
+                            return const Padding(
+                              padding: EdgeInsets.all(32),
+                              child: ChargementView(),
+                            );
                           }
                           return _liste(snap.data!);
                         },

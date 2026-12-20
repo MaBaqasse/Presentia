@@ -39,7 +39,7 @@ ROLES = {"etudiant", "enseignant"}  # l'admin n'est pas créé depuis l'app
 # Contrainte (contrat v0.4) : doit rester <= au seuil « reconnu » de decider (P5).
 SEUIL_DOUBLON = float(os.environ.get("SEUIL_DOUBLON", "0.5"))
 
-router = APIRouter(prefix="/comptes")
+router = APIRouter(prefix="/comptes", dependencies=[Depends(admin_requis)])
 
 
 def _db():
