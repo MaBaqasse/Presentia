@@ -122,4 +122,20 @@ class FirebaseAuthService extends AuthService {
       }
     }
   }
+    /// Relit le profil : si le compte a été supprimé ou désactivé, déconnecte.
+  /// Renvoie true si la session reste valide.
+  Future<bool> verifierSession() async {
+    final courant = _auth.currentUser;
+    if (courant == null) return false;
+    try {
+      final profil = await _chargerProfil(courant.uid);
+      if (profil == null || !profil.actif) {
+        seDeconnecter();
+        return false;
+      }
+      return true;
+    } catch (_) {
+      return true; // pas de réseau : on ne déconnecte pas à tort
+    }
+  }
 }

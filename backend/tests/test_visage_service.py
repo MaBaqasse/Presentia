@@ -308,3 +308,52 @@ def test_vrais_modeles_se_chargent_et_ne_trouvent_rien_sur_une_image_vide():
     with pytest.raises(vs.PhotoRefusee) as erreur:
         vs.empreinte_inscription(png(np.full((300, 400, 3), 200, dtype=np.uint8)))
     assert erreur.value.code == "aucun_visage"
+
+
+# ---------- Détection par morceaux ----------
+
+
+def test_morceaux_ramenent_les_boites_dans_l_image_entiere(monkeypatch):
+    appels = []
+
+    def faux(image, score_min=None):
+        appels.append(image.shape[:2])
+        if len(appels) == 1:  # image entière : rien
+            return np.empty((0, 15), dtype=np.float32)
+        return np.array([visage(10, 20, 50, 50)], dtype=np.float32)  # un visage dans chaque morceau
+
+    monkeypatch.setattr(vs, "_detecter", faux)
+    resultat = vs._detecter_morceaux(np.zeros((400, 800, 3), dtype=np.uint8), None, 2, 1)
+    xs = sorted(float(v[0]) for v in resultat)
+    assert xs == pytest.approx([10, 330])  # le 2e morceau commence à x = 320
+    assert all(float(v[1]) == pytest.approx(20) for v in resultat)
+
+
+def test_fusion_garde_le_meilleur_score_et_les_boites_incluses():
+    visages = np.array(
+        [
+            visage(100, 100, 100, 100, 0.95),
+            visage(105, 102, 98, 100, 0.85),   # même visage
+            visage(100, 100, 40, 100, 0.70),   # visage coupé par un morceau, inclus dans le premier
+            visage(400, 100, 100, 100, 0.90),  # autre visage
+        ]
+    )
+    gardes = vs._fusion_nms(visages)
+    assert len(gardes) == 2
+    assert sorted(float(v[14]) for v in gardes) == pytest.approx([0.90, 0.95])
+
+
+def test_score_de_la_classe_ne_touche_pas_l_inscription(monkeypatch):
+    recus = []
+
+    def faux(image, score_min=None):
+        recus.append(score_min)
+        return np.empty((0, 15), dtype=np.float32)
+
+    monkeypatch.setattr(vs, "_detecter", faux)
+    vs.visages_de_image(np.zeros((300, 400, 3), dtype=np.uint8), score_min=0.6)
+    assert recus == [0.6]
+
+    recus.clear()
+    vs.visages_de_image(np.zeros((300, 400, 3), dtype=np.uint8))
+    assert recus == [None]  # réglage par défaut : appel identique à avant

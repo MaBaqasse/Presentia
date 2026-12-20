@@ -1,13 +1,243 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/routes/app_routes.dart';
+import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/core/widgets/status_chip.dart';
+import 'package:presentia/models/absence.dart';
+import 'package:presentia/models/ligne_appel_vocal.dart';
+import 'package:presentia/models/utilisateur.dart';
+import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
+import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
+import 'package:presentia/services/seance_service.dart';
 
-class ValidationAppelScreen extends StatelessWidget {
+/// Argument de l'écran (décision 1 du rapport de P1). [methode] vaut
+/// Methode.visage par défaut ; l'appel vocal passe Methode.vocale.
+class ValidationAppelArgs {
+  final String seanceId;
+  final List<LigneAppelVocal> lignes;
+  final int visagesNonIdentifies;
+  final Methode methode;
+  const ValidationAppelArgs(this.seanceId, this.lignes,
+      [this.visagesNonIdentifies = 0, this.methode = Methode.visage]);
+}
+
+class ValidationAppelScreen extends StatefulWidget {
   const ValidationAppelScreen({super.key});
+  @override
+  State<ValidationAppelScreen> createState() => _ValidationAppelScreenState();
+}
+
+class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
+  ValidationAppelArgs? _args;
+  Future<List<Utilisateur>>? _etudiants;
+  final Map<int, StatutAbsence> _choix = {}; // choix de l'enseignant
+  final Map<int, String> _affectes = {}; // ligne sans étudiant -> étudiant
+  bool _envoi = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_args == null) {
+      _args = AppRoutes.lireArgument<ValidationAppelArgs>(context);
+      _etudiants = _charger(_args!.seanceId);
+    }
+  }
+
+  Future<List<Utilisateur>> _charger(String seanceId) async {
+    final s = await SeanceService.seance(seanceId);
+    return s == null ? <Utilisateur>[] : SeanceService.etudiantsDuGroupe(s.groupeId);
+  }
+
+  String? _idDe(int i) {
+    final Object? id = _args!.lignes[i].etudiantId;
+    return id is String ? id : _affectes[i];
+  }
+
+  StatutAbsence? _decision(int i) {
+    final Object? propose = _args!.lignes[i].statut;
+    return _choix[i] ?? (propose is StatutAbsence ? propose : null);
+  }
+
+  Future<void> _valider() async {
+    final args = _args!;
+    final statuts = <String, StatutAbsence>{};
+    var manquants = 0;
+    for (var i = 0; i < args.lignes.length; i++) {
+      final id = _idDe(i);
+      final d = _decision(i);
+      if (id == null || d == null) {
+        manquants++;
+      } else {
+        statuts[id] = d;
+      }
+    }
+    final messager = ScaffoldMessenger.of(context);
+    if (manquants > 0) {
+      messager.showSnackBar(SnackBar(
+          content: Text('Choisissez présent ou absent pour $manquants ligne(s).')));
+      return;
+    }
+    setState(() => _envoi = true);
+    try {
+      await SeanceService.enregistrerResultatIA(
+          seanceId: args.seanceId, statuts: statuts, methode: args.methode);
+      if (!mounted) return;
+      messager.showSnackBar(const SnackBar(content: Text('Appel enregistré')));
+      Navigator.popUntil(
+          context, (r) => r.settings.name == AppRoutes.feuilleAppel);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _envoi = false);
+      messager.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+    }
+  }
+
+  StatusChip _puce(String etat) => switch (etat) {
+        'reconnu' =>
+          const StatusChip(type: StatusType.present, label: 'Reconnu'),
+        'aVerifier' =>
+          const StatusChip(type: StatusType.pending, label: 'À vérifier'),
+        'nonReconnu' =>
+          const StatusChip(type: StatusType.neutral, label: 'Non reconnu'),
+        'sansPhoto' =>
+          const StatusChip(type: StatusType.neutral, label: 'Sans photo'),
+        _ => const StatusChip(type: StatusType.neutral, label: 'Non traité'),
+      };
 
   @override
   Widget build(BuildContext context) {
+    final args = _args!;
+    final source = args.methode == Methode.vocale ? 'voix' : 'visages';
     return Scaffold(
-      appBar: AppBar(title: const Text('Validation de l\'appel')),
-      body: const Center(child: Text('À compléter par P4')),
+      appBar: EnseignantAppBar(
+          titre: "Validation de l'appel", sousTitre: 'Source : $source'),
+      body: Largeur(
+        child: FutureBuilder<List<Utilisateur>>(
+          future: _etudiants,
+          builder: (context, snap) {
+            if (snap.hasError) return EtatVide('Erreur : ${snap.error}');
+            if (!snap.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final etudiants = snap.data!;
+            final noms = {for (final e in etudiants) e.id: e};
+            int nb(String etat) =>
+                args.lignes.where((l) => l.etat.name == etat).length;
+            return Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Text(
+                  '${nb('reconnu')} reconnus · ${nb('aVerifier')} à vérifier · '
+                  '${nb('nonReconnu') + nb('sansPhoto') + nb('nonTraite')} à décider',
+                  style: styleTitre,
+                ),
+              ),
+              if (args.visagesNonIdentifies > 0)
+                Text('${args.visagesNonIdentifies} visages non identifiés dans la vidéo',
+                    style: const TextStyle(color: AppColors.neutral)),
+              Expanded(
+                child: ListView(children: [
+                  if (args.lignes.isEmpty) const EtatVide('Aucun résultat'),
+                  for (var i = 0; i < args.lignes.length; i++)
+                    _ligne(i, noms, etudiants),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: CustomButton(
+                  label: 'Valider l\'appel',
+                  isLoading: _envoi,
+                  onPressed: _valider,
+                ),
+              ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _ligne(int i, Map<String, Utilisateur> noms, List<Utilisateur> etudiants) {
+    final l = _args!.lignes[i];
+    final id = _idDe(i);
+    final u = id == null ? null : noms[id];
+    final nom = u != null ? '${u.nom} ${u.prenom}' : (id ?? 'Non identifié');
+    final Object? conf = l.confiance;
+    final Object? vues = l.vues;
+    final Object? nbImages = l.nbImages;
+    final Object? entendu = l.entendu;
+    final details = [
+      if (entendu != null && '$entendu'.isNotEmpty) 'Entendu : « $entendu »',
+      if (conf is num && conf > 0) '${conf.round()} %',
+      if (vues is int && nbImages is int) 'vu sur $vues/$nbImages images',
+    ].join(' · ');
+    final decision = _decision(i);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Pastille(
+                texte: u != null ? '${u.prenom[0]}${u.nom[0]}' : '?'),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(nom, style: styleTitre),
+                    if (details.isNotEmpty)
+                      Text(details,
+                          style: const TextStyle(color: AppColors.neutral)),
+                  ]),
+            ),
+            _puce(l.etat.name),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            if (l.etudiantId == null)
+              Expanded(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  hint: const Text("Choisir l'étudiant"),
+                  value: _affectes[i],
+                  items: [
+                    for (final e in etudiants)
+                      DropdownMenuItem(
+                          value: e.id, child: Text('${e.nom} ${e.prenom}')),
+                  ],
+                  onChanged: (v) => setState(() {
+                    if (v != null) _affectes[i] = v;
+                  }),
+                ),
+              )
+            else
+              const Spacer(),
+            SegmentedButton<StatutAbsence>(
+              emptySelectionAllowed: true,
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                selectedBackgroundColor: AppColors.primary,
+                selectedForegroundColor: Colors.white,
+              ),
+              segments: const [
+                ButtonSegment(
+                    value: StatutAbsence.present, label: Text('Présent')),
+                ButtonSegment(
+                    value: StatutAbsence.absent, label: Text('Absent')),
+              ],
+              selected: {if (decision != null) decision},
+              onSelectionChanged: (v) => setState(() {
+                if (v.isEmpty) {
+                  _choix.remove(i);
+                } else {
+                  _choix[i] = v.first;
+                }
+              }),
+            ),
+          ]),
+        ]),
+      ),
     );
   }
 }

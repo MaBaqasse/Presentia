@@ -6,6 +6,23 @@ import 'package:presentia/models/seance.dart';
 import 'package:presentia/models/utilisateur.dart';
 
 /// Accès Firestore de l'espace enseignant (Personne 3).
+///
+/// GUIDE POUR LES AUTRES ÉCRANS (aucun message nécessaire) :
+/// - Séances d'un enseignant        : seancesDeEnseignant(uid)        (Stream)
+/// - Une séance                     : seance(id)                      (Future)
+/// - Absences d'une séance          : absencesDeSeance(seanceId)      (Stream)
+/// - Absences d'un étudiant (P5)    : absencesDeEtudiant(uid)         (Stream)
+/// - Réclamations d'un étudiant (P5): reclamationsDeEtudiant(uid)     (Stream)
+/// - Déposer une réclamation (P5)   : deposerReclamation(Reclamation)
+///   (id de la réclamation = id de son absence : une seule par absence)
+/// - Réclamations à traiter (P4)    : reclamationsDeEnseignant(uid)   (Stream)
+/// - Accepter / refuser (P4)        : traiterReclamation(r, statut, reponse)
+///   (accepter passe l'absence à « annulée »)
+/// - Après une validation IA (P4/P5): enregistrerResultatIA(seanceId:,
+///   statuts: {idEtudiant: StatutAbsence}, methode: Methode.vocale ou visage)
+/// - Appel manuel                   : enregistrerFeuille(List<Absence>)
+/// Les identifiants des écrans suivent la règle de P1 : on passe un String
+/// (id de séance) en argument de route, lu avec AppRoutes.lireArgument.
 /// Collections : seances, absences (id = idSeance_idEtudiant),
 /// reclamations (id = identifiant de l'absence), utilisateurs.
 class SeanceService {
@@ -105,7 +122,52 @@ class SeanceService {
       batch.set(_db.collection('absences').doc(a.id), a.toMap());
     }
     await batch.commit();
+    await _notifierAbsents(
+        absences.where((a) => a.statut == StatutAbsence.absent).toList());
   }
+
+  /// Enregistre le résultat d'un appel par IA, validé par l'enseignant.
+  /// [statuts] : identifiant de l'étudiant -> statut choisi (une entrée par
+  /// étudiant à écrire). [methode] : Methode.vocale ou Methode.visage.
+  /// Une absence déjà annulée (réclamation acceptée) n'est pas écrasée.
+  static Future<void> enregistrerResultatIA({
+    required String seanceId,
+    required Map<String, StatutAbsence> statuts,
+    required Methode methode,
+  }) async {
+    final existantes = await _db
+        .collection('absences')
+        .where('seanceId', isEqualTo: seanceId)
+        .get();
+    final annulees = <String>{};
+    for (final d in existantes.docs) {
+      final a = Absence.fromMap(d.id, d.data());
+      if (a.statut == StatutAbsence.annulee) annulees.add(a.etudiantId);
+    }
+    final maintenant = DateTime.now();
+    await enregistrerFeuille([
+      for (final e in statuts.entries)
+        if (!annulees.contains(e.key))
+          Absence.creer(
+            seanceId: seanceId,
+            etudiantId: e.key,
+            statut: e.value,
+            methode: methode,
+            date: maintenant,
+          ),
+    ]);
+  }
+
+  static Stream<List<Absence>> absencesDeEtudiant(String etudiantId) => _db
+          .collection('absences')
+          .where('etudiantId', isEqualTo: etudiantId)
+          .snapshots()
+          .map((q) {
+        final liste =
+            q.docs.map((d) => Absence.fromMap(d.id, d.data())).toList();
+        liste.sort((a, b) => b.date.compareTo(a.date));
+        return liste;
+      });
 
   // ---------- Réclamations ----------
 
@@ -147,5 +209,146 @@ class SeanceService {
       }
     }
     await batch.commit();
+    final accepte = statut == StatutReclamation.acceptee;
+    await _ecrireNotification(
+      'reclamation_${r.id}',
+      r.etudiantId,
+      'reclamation',
+      r.seanceId,
+      (c) => 'Votre réclamation en ${c.module} (${_jour(c.date)}) '
+          'a été ${accepte ? 'acceptée' : 'refusée'}.',
+    );
   }
+
+  static Stream<List<Reclamation>> reclamationsDeEtudiant(String etudiantId) =>
+      _db
+          .collection('reclamations')
+          .where('etudiantId', isEqualTo: etudiantId)
+          .snapshots()
+          .map((q) =>
+              q.docs.map((d) => Reclamation.fromMap(d.id, d.data())).toList());
+
+  /// L'identifiant de la réclamation est celui de son absence : une seule
+  /// réclamation par absence (refus si elle existe déjà).
+   static Future<void> deposerReclamation(Reclamation r) async {
+    try {
+      await _db.collection('reclamations').doc(r.id).set(r.toMap());
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        throw Exception('Réclamation refusée : elle existe peut-être déjà '
+            'pour cette absence.');
+      }
+      rethrow;
+    }
+  }
+
+  /// Nom de l'étudiant, module et date, pour afficher une réclamation.
+  static Future<ContexteReclamation> contexteReclamation(Reclamation r) async {
+    final u = await _db.collection('utilisateurs').doc(r.etudiantId).get();
+    final nom = u.exists
+        ? '${u.data()!['nom']} ${u.data()!['prenom']}'
+        : r.etudiantId;
+    final s = await seance(r.seanceId);
+    var module = '';
+    if (s != null) {
+      final m = await _db.collection('modules').doc(s.moduleId).get();
+      module =
+          m.exists ? (m.data()!['nom'] ?? s.moduleId).toString() : s.moduleId;
+    }
+    return ContexteReclamation(nom, module, s?.date);
+  }
+
+  static Future<Absence?> absence(String id) async {
+    final d = await _db.collection('absences').doc(id).get();
+    return d.exists ? Absence.fromMap(d.id, d.data()!) : null;
+  }
+
+  /// Module et date d'une séance (le champ etudiant reste vide).
+  static Future<ContexteReclamation> contexteSeance(String seanceId) async {
+    final s = await seance(seanceId);
+    var module = '';
+    if (s != null) {
+      final m = await _db.collection('modules').doc(s.moduleId).get();
+      module =
+          m.exists ? (m.data()!['nom'] ?? s.moduleId).toString() : s.moduleId;
+    }
+    return ContexteReclamation('', module, s?.date);
+  }
+
+  // ---------- Notifications (dans Firestore, lues en direct par l'étudiant) ----------
+
+  static String _jour(DateTime? d) => d == null
+      ? ''
+      : '${'${d.day}'.padLeft(2, '0')}/${'${d.month}'.padLeft(2, '0')}';
+
+  /// Écrit une notification ; n'échoue jamais (elle ne doit pas bloquer
+  /// l'enregistrement d'une feuille ou le traitement d'une réclamation).
+  static Future<void> _ecrireNotification(
+    String id,
+    String etudiantId,
+    String type,
+    String seanceId,
+    String Function(ContexteReclamation) message,
+  ) async {
+    try {
+      final c = await contexteSeance(seanceId);
+      await _db.collection('notifications').doc(id).set({
+        'etudiantId': etudiantId,
+        'type': type,
+        'seanceId': seanceId,
+        'message': message(c),
+        'date': DateTime.now().toIso8601String(),
+        'lue': false,
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> _notifierAbsents(List<Absence> absents) async {
+    for (final a in absents) {
+      await _ecrireNotification(
+        'absence_${a.id}',
+        a.etudiantId,
+        'absence',
+        a.seanceId,
+        (c) => 'Vous avez été marqué absent en ${c.module} (${_jour(c.date)}).',
+      );
+    }
+  }
+
+  static Stream<List<NotificationApp>> notificationsDeEtudiant(
+          String etudiantId) =>
+      _db
+          .collection('notifications')
+          .where('etudiantId', isEqualTo: etudiantId)
+          .snapshots()
+          .map((q) {
+        final liste = q.docs
+            .map((d) => NotificationApp(
+                d.id,
+                (d.data()['message'] ?? '').toString(),
+                DateTime.tryParse((d.data()['date'] ?? '').toString()) ??
+                    DateTime(2000),
+                d.data()['lue'] == true))
+            .toList();
+        liste.sort((a, b) => b.date.compareTo(a.date));
+        return liste;
+      });
+
+  static Future<void> marquerNotificationLue(String id) =>
+      _db.collection('notifications').doc(id).update({'lue': true});
+}
+
+class NotificationApp {
+  final String id;
+  final String message;
+  final DateTime date;
+  final bool lue;
+  const NotificationApp(this.id, this.message, this.date, this.lue);
+}
+
+class ContexteReclamation {
+  final String etudiant;
+  final String module;
+  final DateTime? date;
+  const ContexteReclamation(this.etudiant, this.module, this.date);
 }
