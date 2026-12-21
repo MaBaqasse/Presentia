@@ -315,7 +315,7 @@ Utilisation : `AppColors.primary`, `AppColors.present`, etc. (fichier `lib/core/
 | P2       | Hanan  | Espace admin, comptes                                          | <x.y.z> | 3.10.8  |
 | P3       | <nom>  | Espace enseignant                                              | <x.y.z> | <x.y.z> |
 | P4       | <nom>  | <rôle>                                                         | <x.y.z> | <x.y.z> |
-| P5       | Hajar  | Intégration, README, tests de bout en bout | 3.50.2  | 3.14.2  |
+| P5       | <nom>  | <rôle>                                                         | <x.y.z> | <x.y.z> |
 
 Le projet exige `sdk: ^3.10.0` : un Dart plus ancien ne peut pas le compiler.
 
