@@ -1,16 +1,24 @@
 import 'package:flutter/material.dart';
 
+import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/theme/app_theme.dart';
+import 'package:presentia/core/widgets/chargement_view.dart';
+import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/widgets/status_chip.dart';
-import 'package:presentia/data/mock_data.dart';
+import 'package:presentia/core/widgets/vide_view.dart';
+import 'package:presentia/models/groupe.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/screens/admin/admin_app_bar.dart';
+import 'package:presentia/screens/admin/avatar_compte.dart';
+import 'package:presentia/screens/admin/dialogue_mot_de_passe.dart';
+import 'package:presentia/services/comptes_api.dart';
+import 'package:presentia/services/firestore_service.dart';
 
 /// Écran 2 : Gestion des comptes (espace administrateur).
-/// Semaine 1 : données factices (MockData). Semaine 2 : Firestore + API comptes.py.
-/// Le style (cartes, champs, boutons, boîtes de dialogue) vient du thème.
+/// Liste lue en direct depuis Firestore ; création, activation et mot de
+/// passe passent par l'API comptes.py.
 class ComptesScreen extends StatefulWidget {
   const ComptesScreen({super.key});
 
@@ -19,17 +27,35 @@ class ComptesScreen extends StatefulWidget {
 }
 
 class _ComptesScreenState extends State<ComptesScreen> {
-  final List<Utilisateur> _comptes =
-      MockData.utilisateurs.where((u) => u.role != Role.admin).toList();
+  // Non final : « Réessayer » recrée le flux après une erreur.
+  late Stream<List<Utilisateur>> _flux = FirestoreService.utilisateurs();
+  List<Groupe> _groupes = [];
 
   Role _onglet = Role.etudiant;
   String _recherche = '';
 
-  int _nombre(Role r) => _comptes.where((u) => u.role == r).length;
+  @override
+  void initState() {
+    super.initState();
+    _chargerGroupes();
+  }
 
-  List<Utilisateur> get _affiches {
+  Future<void> _chargerGroupes() async {
+    try {
+      final g = await FirestoreService.groupes();
+      if (!mounted) return;
+      setState(() => _groupes = g);
+    } catch (_) {
+      // Sans groupes, on affiche simplement l'identifiant.
+    }
+  }
+
+  int _nombre(List<Utilisateur> comptes, Role r) =>
+      comptes.where((u) => u.role == r).length;
+
+  List<Utilisateur> _affiches(List<Utilisateur> comptes) {
     final q = _recherche.trim().toLowerCase();
-    return _comptes.where((u) {
+    return comptes.where((u) {
       if (u.role != _onglet) return false;
       if (q.isEmpty) return true;
       return u.nom.toLowerCase().contains(q) ||
@@ -39,10 +65,10 @@ class _ComptesScreenState extends State<ComptesScreen> {
   }
 
   String _nomGroupe(String? groupeId) {
-    for (final g in MockData.groupes) {
+    for (final g in _groupes) {
       if (g.id == groupeId) return g.nom;
     }
-    return '';
+    return groupeId ?? '';
   }
 
   String _initiales(Utilisateur u) {
@@ -57,14 +83,17 @@ class _ComptesScreenState extends State<ComptesScreen> {
       ..showSnackBar(SnackBar(content: Text(texte)));
   }
 
+  /// Texte lisible pour une erreur : le message de l'API comptes tel quel,
+  /// sinon le message traduit par messageErreur (jamais le texte brut).
+  String _texteErreur(Object e) =>
+      e is ComptesException ? e.message : messageErreur(e);
+
   Future<void> _creer() async {
     final resultat = await Navigator.pushNamed(context, AppRoutes.compteForm);
     if (!mounted) return;
+    setState(() {});
     if (resultat is Utilisateur) {
-      setState(() {
-        _comptes.add(resultat);
-        _onglet = resultat.role;
-      });
+      setState(() => _onglet = resultat.role);
       _message('Compte créé : ${resultat.email}');
     }
   }
@@ -76,13 +105,8 @@ class _ComptesScreenState extends State<ComptesScreen> {
       arguments: u,
     );
     if (!mounted) return;
-    if (resultat is Utilisateur) {
-      setState(() {
-        final i = _comptes.indexWhere((c) => c.id == resultat.id);
-        if (i != -1) _comptes[i] = resultat;
-      });
-      _message('Compte modifié');
-    }
+    setState(() {});
+    if (resultat is Utilisateur) _message('Compte modifié');
   }
 
   Future<void> _basculerActif(Utilisateur u) async {
@@ -90,8 +114,8 @@ class _ComptesScreenState extends State<ComptesScreen> {
     final confirme = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title:
-            Text(desactiver ? 'Désactiver le compte ?' : 'Réactiver le compte ?'),
+        title: Text(
+            desactiver ? 'Désactiver le compte ?' : 'Réactiver le compte ?'),
         content: Text(
           desactiver
               ? '${u.nomComplet} ne pourra plus se connecter.'
@@ -113,87 +137,141 @@ class _ComptesScreenState extends State<ComptesScreen> {
       ),
     );
     if (confirme != true || !mounted) return;
-    setState(() {
-      final i = _comptes.indexWhere((c) => c.id == u.id);
-      if (i != -1) _comptes[i] = u.copyWith(actif: !u.actif);
-    });
+    try {
+      if (desactiver) {
+        await ComptesApi.desactiver(u.id);
+      } else {
+        await ComptesApi.reactiver(u.id);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _message(_texteErreur(e));
+      return;
+    }
+    if (!mounted) return;
+    // La liste se met à jour toute seule : l'API écrit `actif` dans Firestore.
     _message(desactiver ? 'Compte désactivé' : 'Compte réactivé');
+  }
+
+  Future<void> _reinitialiser(Utilisateur u) async {
+    final confirme = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Réinitialiser le mot de passe ?'),
+        content:
+            Text('Un nouveau mot de passe sera généré pour ${u.nomComplet}.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Annuler')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Réinitialiser')),
+        ],
+      ),
+    );
+    if (confirme != true || !mounted) return;
+    try {
+      final mdp = await ComptesApi.reinitialiser(u.id);
+      if (!mounted) return;
+      await afficherMotDePasse(context,
+          titre: 'Nouveau mot de passe', email: u.email, motDePasse: mdp);
+    } catch (e) {
+      if (!mounted) return;
+      _message(_texteErreur(e));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final liste = _affiches;
-
     return Scaffold(
       appBar: const AdminAppBar(
-  title: 'Gestion des comptes',
-  subtitle: 'Étudiants et enseignants',
-  showBackButton: false,
-  showLogout: true,
-),
+        title: 'Gestion des comptes',
+        subtitle: 'Étudiants et enseignants',
+        showBackButton: false,
+        showLogout: true,
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _creer,
         icon: const Icon(Icons.person_add_alt_1),
         label: const Text('Nouveau compte'),
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-              child: TextField(
-                onChanged: (v) => setState(() => _recherche = v),
-                decoration: const InputDecoration(
-                  hintText: 'Rechercher un nom ou un e-mail',
-                  prefixIcon: Icon(Icons.search),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(AppTheme.radius),
-                ),
-                child: Row(
-                  children: [
-                    _onglet_(Role.etudiant, 'Étudiants'),
-                    _onglet_(Role.enseignant, 'Enseignants'),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: liste.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.search_off,
-                              size: 56,
-                              color: AppColors.neutral.withValues(alpha: 0.6)),
-                          const SizedBox(height: 8),
-                          const Text('Aucun utilisateur trouvé',
-                              style: TextStyle(color: AppColors.neutral)),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-                      itemCount: liste.length,
-                      itemBuilder: (context, i) => _carte(liste[i]),
-                    ),
-            ),
-          ],
+        child: StreamBuilder<List<Utilisateur>>(
+          stream: _flux,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return ErreurView(
+                erreur: snap.error!,
+                onRetry: () =>
+                    setState(() => _flux = FirestoreService.utilisateurs()),
+              );
+            }
+            if (!snap.hasData) {
+              return const ChargementView();
+            }
+            final comptes =
+                snap.data!.where((u) => u.role != Role.admin).toList();
+            return _contenu(comptes);
+          },
         ),
       ),
     );
   }
 
-  Widget _onglet_(Role role, String label) {
+  String _messageVide() {
+    if (_recherche.trim().isNotEmpty) return 'Aucun utilisateur trouvé';
+    return _onglet == Role.etudiant
+        ? 'Aucun étudiant pour le moment.\nAppuyez sur « Nouveau compte ».'
+        : 'Aucun enseignant pour le moment.\nAppuyez sur « Nouveau compte ».';
+  }
+
+  Widget _contenu(List<Utilisateur> comptes) {
+    final liste = _affiches(comptes);
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          child: TextField(
+            onChanged: (v) => setState(() => _recherche = v),
+            decoration: const InputDecoration(
+              hintText: 'Rechercher un nom ou un e-mail',
+              prefixIcon: Icon(Icons.search),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(AppTheme.radius),
+            ),
+            child: Row(
+              children: [
+                _onglet_(Role.etudiant, 'Étudiants', comptes),
+                _onglet_(Role.enseignant, 'Enseignants', comptes),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: liste.isEmpty
+              ? VideView(message: _messageVide())
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                  itemCount: liste.length,
+                  itemBuilder: (context, i) => _carte(liste[i]),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _onglet_(Role role, String label, List<Utilisateur> comptes) {
     final actif = _onglet == role;
     return Expanded(
       child: GestureDetector(
@@ -207,7 +285,7 @@ class _ComptesScreenState extends State<ComptesScreen> {
           ),
           alignment: Alignment.center,
           child: Text(
-            '$label (${_nombre(role)})',
+            '$label (${_nombre(comptes, role)})',
             style: TextStyle(
               fontWeight: FontWeight.w600,
               color: actif ? Colors.white : AppColors.primaryDark,
@@ -218,7 +296,6 @@ class _ComptesScreenState extends State<ComptesScreen> {
     );
   }
 
-  /// Une ligne du menu : icône dans une pastille teintée + texte.
   PopupMenuItem<String> _itemMenu({
     required String value,
     required IconData icone,
@@ -271,6 +348,7 @@ class _ComptesScreenState extends State<ComptesScreen> {
       icon: const Icon(Icons.more_vert, color: AppColors.neutral),
       onSelected: (v) {
         if (v == 'modifier') _modifier(u);
+        if (v == 'reinit') _reinitialiser(u);
         if (v == 'actif') _basculerActif(u);
       },
       itemBuilder: (_) => [
@@ -278,6 +356,13 @@ class _ComptesScreenState extends State<ComptesScreen> {
           value: 'modifier',
           icone: Icons.edit_outlined,
           texte: 'Modifier',
+          couleur: AppColors.primary,
+        ),
+        const PopupMenuDivider(height: 1),
+        _itemMenu(
+          value: 'reinit',
+          icone: Icons.lock_reset,
+          texte: 'Réinitialiser le mot de passe',
           couleur: AppColors.primary,
         ),
         const PopupMenuDivider(height: 1),
@@ -291,23 +376,44 @@ class _ComptesScreenState extends State<ComptesScreen> {
     );
   }
 
+  Widget _pastilleVisage(Utilisateur u) {
+    final ok = u.visageEnregistre;
+    final couleur = ok ? AppColors.present : AppColors.neutral;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: couleur.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(ok ? Icons.face : Icons.no_photography_outlined,
+              size: 14, color: couleur),
+          const SizedBox(width: 4),
+          Text(
+            ok ? 'Visage' : 'Sans photo',
+            style: TextStyle(
+                fontSize: 12, fontWeight: FontWeight.w600, color: couleur),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _carte(Utilisateur u) {
     final couleur = u.actif ? AppColors.primary : AppColors.neutral;
 
-    // Card prend son style (forme, ombre, couleur) dans AppTheme.cardTheme.
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: couleur.withValues(alpha: 0.15),
-              child: Text(
-                _initiales(u),
-                style: TextStyle(fontWeight: FontWeight.w700, color: couleur),
-              ),
+            AvatarCompte(
+              utilisateur: u,
+              initiales: _initiales(u),
+              couleur: couleur,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -321,7 +427,8 @@ class _ComptesScreenState extends State<ComptesScreen> {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: u.actif ? AppColors.primaryDark : AppColors.neutral,
+                      color:
+                          u.actif ? AppColors.primaryDark : AppColors.neutral,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -329,8 +436,8 @@ class _ComptesScreenState extends State<ComptesScreen> {
                     u.email,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.neutral),
+                    style:
+                        const TextStyle(fontSize: 13, color: AppColors.neutral),
                   ),
                   if (u.role == Role.etudiant && u.groupeId != null)
                     Padding(
@@ -340,6 +447,11 @@ class _ComptesScreenState extends State<ComptesScreen> {
                         style: const TextStyle(
                             fontSize: 12, color: AppColors.neutral),
                       ),
+                    ),
+                  if (u.role == Role.etudiant)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: _pastilleVisage(u),
                     ),
                   if (!u.actif)
                     const Padding(

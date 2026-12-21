@@ -1,3 +1,5 @@
+import 'package:presentia/models/convertisseur_date.dart';
+
 enum StatutReclamation { enAttente, acceptee, refusee }
 
 class Reclamation {
@@ -44,7 +46,7 @@ class Reclamation {
       'justificatif': justificatif,
       'statut': statut.name,
       'reponse': reponse,
-      'date': date.toIso8601String(),
+      'date': ecrireDate(date),
     };
   }
 
@@ -57,7 +59,7 @@ class Reclamation {
       justificatif: map['justificatif'] as String?,
       statut: StatutReclamation.values.byName(map['statut'] as String),
       reponse: map['reponse'] as String?,
-      date: DateTime.parse(map['date'] as String),
+      date: lireDate(map['date']),
     );
   }
 }

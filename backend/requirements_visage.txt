@@ -1,0 +1,17 @@
+# Dépendances du volet visages (P1)
+# opencv-python est limité à la version 4 : des fausses détections ont été constatées avec la version 5.
+opencv-python>=4.8,<5
+numpy
+scipy
+
+# Réglage des seuils et import du jeu de test (LFW)
+scikit-learn
+
+# Tests
+pytest
+
+fastapi
+uvicorn
+python-multipart
+httpx
+firebase-admin

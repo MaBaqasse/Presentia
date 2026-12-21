@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +6,8 @@ import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
 import 'package:presentia/services/auth_service.dart';
+import 'package:presentia/core/errors/message_erreur.dart';
+import 'package:presentia/core/widgets/reglages_serveur_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -52,6 +53,12 @@ class _LoginScreenState extends State<LoginScreen> {
         _erreur = e.message;
         _chargement = false;
       });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _erreur = messageErreur(e);
+        _chargement = false;
+      });
     }
   }
 
@@ -71,10 +78,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Center(
-                      child: Image.asset(
-                        'assets/images/logo.png',
-                        width: 160,
-                        height: 160,
+                      child: GestureDetector(
+                        onLongPress: () => afficherReglagesServeur(context),
+                        child: Image.asset(
+                          'assets/images/logo.png',
+                          width: 160,
+                          height: 160,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -89,7 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Faites l’appel avec votre voix.',
+                      'L’appel intelligent, par la voix ou le visage.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppColors.neutral),
                     ),
@@ -157,23 +167,20 @@ class _LoginScreenState extends State<LoginScreen> {
                       isLoading: _chargement,
                       onPressed: _seConnecter,
                     ),
+                    const SizedBox(height: 4),
+                    TextButton(
+                      onPressed: _chargement
+                          ? null
+                          : () => Navigator.pushNamed(
+                              context, AppRoutes.motDePasseOublie),
+                      child: const Text('Mot de passe oublié ?'),
+                    ),
                     const SizedBox(height: 12),
                     const Text(
                       'Rôle détecté automatiquement',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppColors.neutral, fontSize: 13),
                     ),
-                    // Aide pour l'equipe : visible seulement en mode debug.
-                    // A retirer en semaine 2, avec Firebase.
-                    if (kDebugMode) ...[
-                      const SizedBox(height: 24),
-                      const Text(
-                        'Comptes de test (mot de passe 123456) :\n'
-                        'admin@univ.ma · enseignant1@univ.ma · etudiant1@univ.ma',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.neutral, fontSize: 12),
-                      ),
-                    ],
                   ],
                 ),
               ),

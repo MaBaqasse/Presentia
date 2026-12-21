@@ -1,205 +1,273 @@
 import 'package:flutter/material.dart';
-
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
-import 'package:presentia/data/mock_data.dart';
+import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/core/widgets/status_chip.dart';
+import 'package:presentia/models/absence.dart';
+import 'package:presentia/models/seance.dart';
 import 'package:presentia/models/utilisateur.dart';
+import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
+import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/screens/enseignant/seances_screen.dart';
+import 'package:presentia/services/export_service.dart';
+import 'package:presentia/services/seance_service.dart';
+
+class _Donnees {
+  final Seance seance;
+  final String module;
+  final String groupe;
+  final List<Utilisateur> etudiants;
+  _Donnees(this.seance, this.module, this.groupe, this.etudiants);
+}
 
 class FeuilleAppelScreen extends StatefulWidget {
   const FeuilleAppelScreen({super.key});
-
   @override
   State<FeuilleAppelScreen> createState() => _FeuilleAppelScreenState();
 }
 
 class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
-  /// Séance utilisée si on ouvre l'écran directement par l'adresse.
-  static const SeanceAffichee _parDefaut = SeanceAffichee(
-    id: 's1',
-    module: 'Mobile',
-    groupe: 'Groupe 1',
-    groupeId: 'g1',
-    date: '02/12/2026',
-    horaire: '08h30 – 10h30',
-  );
+  String? _seanceId;
+  Future<_Donnees?>? _donnees;
+  final Map<String, StatutAbsence> _modifs = {}; // pas encore enregistrés
+  bool _enregistrement = false;
 
-  /// Identifiants des étudiants marqués absents (données factices).
-  final Set<String> _absents = {'u-etu2', 'u-etu5'};
-
-  void _basculer(String idEtudiant) {
-    setState(() {
-      if (_absents.contains(idEtudiant)) {
-        _absents.remove(idEtudiant);
-      } else {
-        _absents.add(idEtudiant);
-      }
-    });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_seanceId == null) {
+      _seanceId = AppRoutes.lireArgument<String>(context);
+      _donnees = _charger(_seanceId!);
+    }
   }
+
+  Future<_Donnees?> _charger(String id) async {
+    final seance = await SeanceService.seance(id);
+    if (seance == null) return null;
+    final noms = await Future.wait([
+      SeanceService.noms('modules'),
+      SeanceService.noms('groupes'),
+    ]);
+    final etudiants = await SeanceService.etudiantsDuGroupe(seance.groupeId);
+    return _Donnees(
+      seance,
+      noms[0][seance.moduleId] ?? seance.moduleId,
+      noms[1][seance.groupeId] ?? seance.groupeId,
+      etudiants,
+    );
+  }
+
+  String _libelle(StatutAbsence s) => switch (s) {
+        StatutAbsence.present => 'Présent',
+        StatutAbsence.absent => 'Absent',
+        StatutAbsence.annulee => 'Annulée',
+      };
+
+  Future<void> _enregistrer(_Donnees d, Map<String, Absence> enregistres) async {
+    setState(() => _enregistrement = true);
+    final messager = ScaffoldMessenger.of(context);
+    final navigateur = Navigator.of(context);
+    final maintenant = DateTime.now();
+    final aEcrire = <Absence>[];
+    for (final e in d.etudiants) {
+      if (!_modifs.containsKey(e.id) && enregistres.containsKey(e.id)) continue;
+      aEcrire.add(Absence.creer(
+        seanceId: d.seance.id,
+        etudiantId: e.id,
+        statut: _modifs[e.id] ?? StatutAbsence.present,
+        methode: Methode.manuelle,
+        date: maintenant,
+      ));
+    }
+    try {
+      await SeanceService.enregistrerFeuille(aEcrire);
+      _modifs.clear();
+      messager.showSnackBar(const SnackBar(content: Text('Feuille enregistrée')));
+      navigateur.pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _enregistrement = false);
+      messager.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+    }
+  }
+
+  Widget _ecran(String sousTitre, Widget corps) => Scaffold(
+        appBar: EnseignantAppBar(titre: "Feuille d'appel", sousTitre: sousTitre),
+        body: Largeur(child: corps),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final argument = ModalRoute.of(context)?.settings.arguments;
-    final seance = argument is SeanceAffichee ? argument : _parDefaut;
+    return FutureBuilder<_Donnees?>(
+      future: _donnees,
+      builder: (context, snap) {
+        if (snap.hasError) return _ecran('', EtatVide('Erreur : ${snap.error}'));
+        if (snap.connectionState != ConnectionState.done) {
+          return _ecran('', const Center(child: CircularProgressIndicator()));
+        }
+        final d = snap.data;
+        if (d == null) return _ecran('', const EtatVide('Séance introuvable'));
 
-    final List<Utilisateur> etudiants = MockData.etudiants
-        .where((e) => e.groupeId == seance.groupeId && e.actif)
-        .toList();
+        return StreamBuilder<List<Absence>>(
+          stream: SeanceService.absencesDeSeance(d.seance.id),
+          builder: (context, abs) {
+            final enregistres = {
+              for (final a in abs.data ?? <Absence>[]) a.etudiantId: a
+            };
+            StatutAbsence statut(String id) =>
+                _modifs[id] ?? enregistres[id]?.statut ?? StatutAbsence.present;
+            final nbAbsents = d.etudiants
+                .where((e) => statut(e.id) == StatutAbsence.absent)
+                .length;
+            final nbPresents = d.etudiants.length - nbAbsents;
+            final titre = '${d.module} - ${d.groupe} - '
+                '${formaterDate(d.seance.date)}';
+            List<List<String>> lignes() => [
+                  for (final e in d.etudiants)
+                    [
+                      e.nom,
+                      e.prenom,
+                      _libelle(statut(e.id)),
+                      _modifs.containsKey(e.id)
+                          ? 'manuelle'
+                          : (enregistres[e.id]?.methode.name ?? 'manuelle'),
+                    ]
+                ];
 
-    final nbAbsents = etudiants.where((e) => _absents.contains(e.id)).length;
-    final nbPresents = etudiants.length - nbAbsents;
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text("Feuille d'appel"),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-      ),
-      body: Column(
-        children: [
-          // En-tête : séance et compteurs
-          Container(
-            width: double.infinity,
-            color: Colors.white,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${seance.module} – ${seance.groupe} – ${seance.date}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primaryDark,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text(
-                      '$nbPresents présents',
-                      style: const TextStyle(
+            return _ecran(
+              '${d.module} – ${d.groupe} – ${formaterDate(d.seance.date)}',
+              Column(children: [
+                Card(
+                  margin: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('$nbPresents présents',
+                              style: const TextStyle(
+                                  color: AppColors.present,
+                                  fontWeight: FontWeight.bold)),
+                          Text('$nbAbsents absents',
+                              style: const TextStyle(
+                                  color: AppColors.absent,
+                                  fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      LinearProgressIndicator(
+                        value: d.etudiants.isEmpty
+                            ? 0
+                            : nbPresents / d.etudiants.length,
+                        minHeight: 8,
+                        borderRadius: BorderRadius.circular(8),
                         color: AppColors.present,
-                        fontWeight: FontWeight.w600,
+                        backgroundColor: d.etudiants.isEmpty
+                            ? AppColors.background
+                            : AppColors.absent,
                       ),
-                    ),
-                    const Text('  ·  '),
-                    Text(
-                      '$nbAbsents absents',
-                      style: const TextStyle(
-                        color: AppColors.absent,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+                    ]),
+                  ),
                 ),
-              ],
-            ),
-          ),
-
-          // Liste des étudiants
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: etudiants.length,
-              itemBuilder: (context, index) {
-                final etudiant = etudiants[index];
-                final absent = _absents.contains(etudiant.id);
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: ListTile(
-                    title: Text(
-                      '${etudiant.nom} ${etudiant.prenom}',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(children: [
+                    Expanded(
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.picture_as_pdf),
+                        label: const Text('Exporter PDF'),
+                        onPressed: () => ExportService.partagerPdf(
+                            titre, lignes(), 'feuille_${d.seance.id}.pdf'),
+                      ),
                     ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: absent ? AppColors.absent : AppColors.present,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            absent ? 'Absent' : 'Présent',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                    Expanded(
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.table_chart_outlined),
+                        label: const Text('Copier CSV'),
+                        onPressed: () async {
+                          final messager = ScaffoldMessenger.of(context);
+                          await ExportService.copierCsv(lignes());
+                          messager.showSnackBar(const SnackBar(
+                              content: Text('CSV copié : collez-le dans Excel')));
+                        },
+                      ),
+                    ),
+                  ]),
+                ),
+                Expanded(
+                  child: ListView(children: [
+                    if (d.etudiants.isEmpty)
+                      const EtatVide('Aucun étudiant dans ce groupe'),
+                    for (final e in d.etudiants)
+                      Card(
+                        child: ListTile(
+                          leading:
+                              Pastille(texte: '${e.prenom[0]}${e.nom[0]}'),
+                          title: Text('${e.nom} ${e.prenom}', style: styleTitre),
+                          trailing:
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                            switch (statut(e.id)) {
+                              StatutAbsence.present =>
+                                const StatusChip(type: StatusType.present),
+                              StatutAbsence.absent =>
+                                const StatusChip(type: StatusType.absent),
+                              StatutAbsence.annulee => const StatusChip(
+                                  type: StatusType.present, label: 'Annulée'),
+                            },
+                            const SizedBox(width: 8),
+                            Switch(
+                              value: statut(e.id) != StatutAbsence.absent,
+                              activeTrackColor: AppColors.present,
+                              onChanged: (present) => setState(() =>
+                                  _modifs[e.id] = present
+                                      ? StatutAbsence.present
+                                      : StatutAbsence.absent),
                             ),
-                          ),
+                          ]),
                         ),
-                        const SizedBox(width: 4),
-                        TextButton(
-                          onPressed: () => _basculer(etudiant.id),
-                          child: const Text('Modif.'),
+                      ),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(children: [
+                    Row(children: [
+                      Expanded(
+                        child: CustomButton(
+                          label: 'Vocal',
+                          icon: Icons.mic,
+                          color: AppColors.accent,
+                          onPressed: () => Navigator.pushNamed(
+                              context, AppRoutes.appelVocal,
+                              arguments: d.seance.id),
                         ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-
-          // Boutons du bas
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.accent,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
-                      icon: const Icon(Icons.mic),
-                      label: const Text('Appel vocal'),
-                      onPressed: () => Navigator.pushNamed(
-                        context,
-                        AppRoutes.appelVocal,
-                        arguments: seance,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: CustomButton(
+                          label: 'Visages',
+                          icon: Icons.face,
+                          color: AppColors.accent,
+                          onPressed: () => Navigator.pushNamed(
+                              context, AppRoutes.appelVisage,
+                              arguments: d.seance.id),
+                        ),
                       ),
+                    ]),
+                    const SizedBox(height: 12),
+                    CustomButton(
+                      label: 'Enregistrer',
+                      isLoading: _enregistrement,
+                      onPressed: () => _enregistrer(d, enregistres),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Feuille enregistrée : $nbPresents présents, '
-                              '$nbAbsents absents',
-                            ),
-                          ),
-                        );
-                        Navigator.pop(context);
-                      },
-                      child: const Text('Enregistrer la feuille'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+                  ]),
+                ),
+              ]),
+            );
+          },
+        );
+      },
     );
   }
 }

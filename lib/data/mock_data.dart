@@ -59,6 +59,7 @@ class MockData {
       email: 'etudiant1@univ.ma',
       role: Role.etudiant,
       groupeId: 'g1',
+      visageEnregistre: true,
     ),
     Utilisateur(
       id: 'u-etu2',
@@ -67,6 +68,7 @@ class MockData {
       email: 'etudiant2@univ.ma',
       role: Role.etudiant,
       groupeId: 'g1',
+      visageEnregistre: true,
     ),
     Utilisateur(
       id: 'u-etu3',
@@ -75,6 +77,7 @@ class MockData {
       email: 'etudiant3@univ.ma',
       role: Role.etudiant,
       groupeId: 'g1',
+      visageEnregistre: true,
     ),
     Utilisateur(
       id: 'u-etu4',
@@ -83,6 +86,7 @@ class MockData {
       email: 'etudiant4@univ.ma',
       role: Role.etudiant,
       groupeId: 'g1',
+      visageEnregistre: true,
     ),
     Utilisateur(
       id: 'u-etu5',
@@ -100,6 +104,7 @@ class MockData {
       email: 'etudiant6@univ.ma',
       role: Role.etudiant,
       groupeId: 'g2',
+      visageEnregistre: true,
     ),
     Utilisateur(
       id: 'u-etu7',
@@ -221,6 +226,53 @@ class MockData {
         confiance: 62, etat: EtatLigne.aVerifier),
     LigneAppelVocal(etudiantId: 'u-etu5', etat: EtatLigne.nonTraite),
   ];
+
+    /// Résultat simulé de l'appel par visages (séance s1, groupe G1, 4 images).
+  static const List<LigneAppelVocal> lignesAppelVisage = [
+    LigneAppelVocal(
+      etudiantId: 'u-etu1',
+      statut: StatutAbsence.present,
+      confiance: 96,
+      etat: EtatLigne.reconnu,
+      methode: Methode.visage,
+      vues: 4,
+      nbImages: 4,
+    ),
+    LigneAppelVocal(
+      etudiantId: 'u-etu2',
+      statut: StatutAbsence.absent,
+      etat: EtatLigne.nonReconnu,
+      methode: Methode.visage,
+      vues: 0,
+      nbImages: 4,
+    ),
+    LigneAppelVocal(
+      etudiantId: 'u-etu3',
+      statut: StatutAbsence.present,
+      confiance: 71,
+      etat: EtatLigne.aVerifier,
+      methode: Methode.visage,
+      vues: 1,
+      nbImages: 4,
+    ),
+    LigneAppelVocal(
+      etudiantId: 'u-etu4',
+      statut: StatutAbsence.present,
+      confiance: 93,
+      etat: EtatLigne.reconnu,
+      methode: Methode.visage,
+      vues: 3,
+      nbImages: 4,
+    ),
+    LigneAppelVocal(
+      etudiantId: 'u-etu5',
+      etat: EtatLigne.sansPhoto,
+      methode: Methode.visage,
+    ),
+  ];
+
+  /// Visages détectés dans la vidéo qui ne ressemblent à aucun étudiant du groupe.
+  static const int visagesNonIdentifies = 2;
 
   // ---------- Raccourcis pour les écrans ----------
 

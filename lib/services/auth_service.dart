@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:presentia/data/mock_data.dart';
 import 'package:presentia/models/utilisateur.dart';
+import 'package:flutter/foundation.dart';
 
 /// Erreur de connexion, avec un message pret a afficher a l'utilisateur.
 class AuthException implements Exception {
@@ -27,6 +28,24 @@ class AuthService extends ChangeNotifier {
   Utilisateur? get utilisateur => _utilisateur;
 
   bool get estConnecte => _utilisateur != null;
+
+    /// Pour les classes filles (version Firebase) : fixe l'utilisateur connecté.
+  @protected
+  void definirUtilisateur(Utilisateur? utilisateur) {
+    _utilisateur = utilisateur;
+    notifyListeners();
+  }
+
+  /// Appelée une fois au lancement. La version simulée n'a rien à restaurer ;
+  /// la version Firebase rouvre la session de la personne déjà connectée.
+  Future<void> restaurerSession() async {}
+
+    /// Envoie un e-mail de réinitialisation du mot de passe.
+  /// Version simulée : attend un peu et ne fait rien.
+  /// Ne révèle jamais si l'adresse correspond à un compte.
+  Future<void> envoyerReinitialisation(String email) async {
+    await Future.delayed(const Duration(milliseconds: 400));
+  }
 
   /// Connecte l'utilisateur ou lance une [AuthException].
   Future<Utilisateur> seConnecter(String email, String motDePasse) async {
@@ -59,4 +78,7 @@ class AuthService extends ChangeNotifier {
     _utilisateur = null;
     notifyListeners();
   }
+
+  /// Vérifie si la session est toujours valide.
+  Future<bool> verifierSession() async => estConnecte;
 }

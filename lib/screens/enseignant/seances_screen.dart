@@ -1,153 +1,133 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-
+import 'package:provider/provider.dart';
 import 'package:presentia/core/routes/app_routes.dart';
-import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/data/mock_data.dart';
+import 'package:presentia/models/seance.dart';
+import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
+import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
+import 'package:presentia/services/auth_service.dart';
+import 'package:presentia/services/seance_service.dart';
 
-/// Séance affichée dans la liste (données factices de la semaine 1).
-/// En semaine 2, elle sera remplacée par les séances de Firestore.
-class SeanceAffichee {
-  final String id;
-  final String module;
-  final String groupe;
-  final String groupeId;
-  final String date;
-  final String horaire;
+// Outils encore utilisés par la feuille d'appel et les réclamations
+// (MockData), jusqu'à leur branchement sur Firestore.
+String formaterDate(DateTime d) => '${'${d.day}'.padLeft(2, '0')}/'
+    '${'${d.month}'.padLeft(2, '0')}/${d.year}';
+String nomModule(String id) =>
+    MockData.modules.firstWhere((m) => m.id == id).nom;
+String nomGroupe(String id) =>
+    MockData.groupes.firstWhere((g) => g.id == id).nom;
 
-  const SeanceAffichee({
-    required this.id,
-    required this.module,
-    required this.groupe,
-    required this.groupeId,
-    required this.date,
-    required this.horaire,
-  });
-}
-
-class SeancesScreen extends StatelessWidget {
+class SeancesScreen extends StatefulWidget {
   const SeancesScreen({super.key});
-
-  static const List<SeanceAffichee> _seances = [
-    SeanceAffichee(
-      id: 's1',
-      module: 'Mobile',
-      groupe: 'Groupe 1',
-      groupeId: 'g1',
-      date: '02/12/2026',
-      horaire: '08h30 – 10h30',
-    ),
-    SeanceAffichee(
-      id: 's2',
-      module: 'Réseaux',
-      groupe: 'Groupe 1',
-      groupeId: 'g1',
-      date: '02/12/2026',
-      horaire: '10h45 – 12h45',
-    ),
-    SeanceAffichee(
-      id: 's3',
-      module: 'Mobile',
-      groupe: 'Groupe 2',
-      groupeId: 'g2',
-      date: '02/12/2026',
-      horaire: '14h30 – 16h30',
-    ),
-  ];
-
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Mes séances'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: 'Réclamations reçues',
-            icon: const Icon(Icons.mark_email_unread_outlined),
-            onPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.reclamations),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text(
-            'Date : 02/12/2026',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primaryDark,
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final seance in _seances) _CarteSeance(seance: seance),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        onPressed: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Création de séance : prévue en semaine 2'),
-            ),
-          );
-        },
-        child: const Icon(Icons.add),
-      ),
-    );
-  }
+  State<SeancesScreen> createState() => _SeancesScreenState();
 }
 
-class _CarteSeance extends StatelessWidget {
-  final SeanceAffichee seance;
+class _SeancesScreenState extends State<SeancesScreen> {
+  late final Future<List<Map<String, String>>> _noms = Future.wait([
+    SeanceService.noms('modules'),
+    SeanceService.noms('groupes'),
+  ]);
+  bool _generation = false;
 
-  const _CarteSeance({required this.seance});
+  Future<void> _generer(String enseignantId) async {
+    setState(() => _generation = true);
+    String message;
+    try {
+      final nb = await SeanceService.genererSeancesDeTest(enseignantId);
+      message = nb == 0
+          ? "Aucune affectation pour cet enseignant (à créer avec P2)."
+          : '$nb séances créées.';
+    } catch (e) {
+      message = 'Erreur : $e';
+    }
+    if (!mounted) return;
+    setState(() => _generation = false);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${seance.module} – ${seance.groupe}',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    seance.horaire,
-                    style: const TextStyle(color: AppColors.neutral),
-                  ),
-                ],
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.pushNamed(
-                context,
-                AppRoutes.feuilleAppel,
-                arguments: seance,
-              ),
-              child: const Text('Ouvrir'),
-            ),
-          ],
+    final enseignantId = context.read<AuthService>().utilisateur?.id ?? '';
+
+    return Scaffold(
+      appBar: const EnseignantAppBar(
+        titre: 'Mes séances',
+        sousTitre: 'Appels et présences',
+        avecCompte: true,
+      ),
+      body: Largeur(
+        child: FutureBuilder<List<Map<String, String>>>(
+          future: _noms,
+          builder: (context, noms) {
+            if (noms.hasError) {
+              return const EtatVide('Erreur de chargement des modules');
+            }
+            if (!noms.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final modules = noms.data![0];
+            final groupes = noms.data![1];
+            return StreamBuilder<List<Seance>>(
+              stream: SeanceService.seancesDeEnseignant(enseignantId),
+              builder: (context, snap) {
+                if (snap.hasError) {
+                  return EtatVide('Erreur : ${snap.error}');
+                }
+                if (!snap.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final seances = snap.data!;
+                return ListView(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  children: [
+                    if (seances.isEmpty) ...[
+                      const EtatVide('Aucune séance'),
+                      if (kDebugMode)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: CustomButton(
+                            label: 'Générer des séances de test',
+                            outlined: true,
+                            isLoading: _generation,
+                            onPressed: () => _generer(enseignantId),
+                          ),
+                        ),
+                    ],
+                    for (var i = 0; i < seances.length; i++) ...[
+                      if (i == 0 || seances[i].date != seances[i - 1].date)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                          child: Text(formaterDate(seances[i].date),
+                              style: styleTitre),
+                        ),
+                      Card(
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.all(12),
+                          leading: const Pastille(icone: Icons.event_note),
+                          title: Text(
+                              '${modules[seances[i].moduleId] ?? seances[i].moduleId} – '
+                              '${groupes[seances[i].groupeId] ?? seances[i].groupeId}',
+                              style: styleTitre),
+                          subtitle: Text(seances[i].horaire),
+                          trailing: CustomButton(
+                            label: 'Ouvrir',
+                            fullWidth: false,
+                            onPressed: () => Navigator.pushNamed(
+                                context, AppRoutes.feuilleAppel,
+                                arguments: seances[i].id),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            );
+          },
         ),
       ),
     );
