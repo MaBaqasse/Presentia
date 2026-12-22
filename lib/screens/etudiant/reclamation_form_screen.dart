@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/errors/message_erreur.dart';
+import 'package:presentia/core/widgets/chargement_view.dart';
+import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/app_bar_custom.dart';
@@ -62,7 +65,11 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _envoi = false);
-      messager.showSnackBar(SnackBar(content: Text('$e')));
+      messager.showSnackBar(SnackBar(
+          // Le service lève une Exception avec un message déjà en français.
+          content: Text('$e'.startsWith('Exception: ')
+              ? '$e'.substring('Exception: '.length)
+              : messageErreur(e))));
     }
   }
 
@@ -75,9 +82,13 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
         child: FutureBuilder<_Cible>(
           future: _cible,
           builder: (context, snap) {
-            if (snap.hasError) return EtatVide('Erreur : ${snap.error}');
-            if (!snap.hasData) {
-              return const Center(child: CircularProgressIndicator());
+            if (snap.hasError) {
+              return ErreurView(
+                  erreur: snap.error!,
+                  onRetry: () => setState(() => _cible = null));
+            }
+            if (snap.connectionState != ConnectionState.done) {
+              return const ChargementView();
             }
             final a = snap.data!.absence;
             if (a == null) return const EtatVide('Absence introuvable');

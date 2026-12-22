@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/widgets/vide_view.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 
 /// Limite la largeur du contenu sur grand écran.
@@ -30,18 +31,12 @@ class Pastille extends StatelessWidget {
       );
 }
 
+/// Liste vide : reprend le widget commun de P1.
 class EtatVide extends StatelessWidget {
   const EtatVide(this.message, {super.key});
   final String message;
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.all(48),
-        child: Column(children: [
-          const Icon(Icons.inbox_outlined, size: 56, color: AppColors.neutral),
-          const SizedBox(height: 12),
-          Text(message, style: const TextStyle(color: AppColors.neutral)),
-        ]),
-      );
+  Widget build(BuildContext context) => VideView(message: message);
 }
 
 const styleTitre =
