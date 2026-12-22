@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:presentia/core/errors/message_erreur.dart';
+import 'package:presentia/core/widgets/chargement_view.dart';
+import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/status_chip.dart';
@@ -26,6 +29,11 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
     final id = context.read<AuthService>().utilisateur?.id ?? '';
     _flux ??= SeanceService.reclamationsDeEnseignant(id);
   }
+
+  void _recharger() => setState(() {
+        final id = context.read<AuthService>().utilisateur?.id ?? '';
+        _flux = SeanceService.reclamationsDeEnseignant(id);
+      });
 
   Future<void> _traiter(
       Reclamation r, StatutReclamation statut, String reponse) async {
@@ -54,7 +62,7 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
               ? 'Réclamation acceptée'
               : 'Réclamation refusée')));
     } catch (e) {
-      messager.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      messager.showSnackBar(SnackBar(content: Text(messageErreur(e))));
     }
   }
 
@@ -68,11 +76,14 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
       ),
       body: Largeur(
         child: StreamBuilder<List<Reclamation>>(
+          key: ObjectKey(_flux),
           stream: _flux,
           builder: (context, snap) {
-            if (snap.hasError) return EtatVide('Erreur : ${snap.error}');
+            if (snap.hasError) {
+              return ErreurView(erreur: snap.error!, onRetry: _recharger);
+            }
             if (!snap.hasData) {
-              return const Center(child: CircularProgressIndicator());
+              return const ChargementView();
             }
             final liste = snap.data!;
             final attente = liste

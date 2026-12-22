@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/errors/message_erreur.dart';
+import 'package:presentia/core/widgets/chargement_view.dart';
+import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
@@ -29,6 +32,7 @@ class FeuilleAppelScreen extends StatefulWidget {
 class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
   String? _seanceId;
   Future<_Donnees?>? _donnees;
+  Stream<List<Absence>>? _absences;
   final Map<String, StatutAbsence> _modifs = {}; // pas encore enregistrés
   bool _enregistrement = false;
 
@@ -37,9 +41,16 @@ class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
     super.didChangeDependencies();
     if (_seanceId == null) {
       _seanceId = AppRoutes.lireArgument<String>(context);
-      _donnees = _charger(_seanceId!);
+      _preparer();
     }
   }
+
+  void _preparer() {
+    _donnees = _charger(_seanceId!);
+    _absences = SeanceService.absencesDeSeance(_seanceId!);
+  }
+
+  void _recharger() => setState(_preparer);
 
   Future<_Donnees?> _charger(String id) async {
     final seance = await SeanceService.seance(id);
@@ -87,7 +98,7 @@ class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _enregistrement = false);
-      messager.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      messager.showSnackBar(SnackBar(content: Text(messageErreur(e))));
     }
   }
 
@@ -101,18 +112,28 @@ class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
     return FutureBuilder<_Donnees?>(
       future: _donnees,
       builder: (context, snap) {
-        if (snap.hasError) return _ecran('', EtatVide('Erreur : ${snap.error}'));
         if (snap.connectionState != ConnectionState.done) {
-          return _ecran('', const Center(child: CircularProgressIndicator()));
+          return _ecran('', const ChargementView());
+        }
+        if (snap.hasError) {
+          return _ecran(
+              '', ErreurView(erreur: snap.error!, onRetry: _recharger));
         }
         final d = snap.data;
         if (d == null) return _ecran('', const EtatVide('Séance introuvable'));
 
         return StreamBuilder<List<Absence>>(
-          stream: SeanceService.absencesDeSeance(d.seance.id),
+          key: ObjectKey(_absences),
+          stream: _absences,
           builder: (context, abs) {
+            // Sans les absences, « Enregistrer » mettrait tout le monde présent.
+            if (abs.hasError) {
+              return _ecran(
+                  '', ErreurView(erreur: abs.error!, onRetry: _recharger));
+            }
+            if (!abs.hasData) return _ecran('', const ChargementView());
             final enregistres = {
-              for (final a in abs.data ?? <Absence>[]) a.etudiantId: a
+              for (final a in abs.data!) a.etudiantId: a
             };
             StatutAbsence statut(String id) =>
                 _modifs[id] ?? enregistres[id]?.statut ?? StatutAbsence.present;

@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:presentia/core/errors/message_erreur.dart';
+import 'package:presentia/core/widgets/analyse_progression.dart';
 import 'package:presentia/core/api/api_client.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/models/absence.dart';
 import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/screens/enseignant/validation_appel_screen.dart';
@@ -40,13 +43,9 @@ class _AppelVisageScreenState extends State<AppelVisageScreen> {
           seanceId: seanceId, cheminVideo: _video!.path);
       if (!mounted) return;
       setState(() => _analyse = false);
-      if (r.simule) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Mode démonstration : réponse simulée')));
-      }
       Navigator.pushNamed(context, AppRoutes.validationAppel,
-          arguments:
-              ValidationAppelArgs(seanceId, r.lignes, r.visagesNonIdentifies));
+          arguments: ValidationAppelArgs(seanceId, r.lignes,
+              r.visagesNonIdentifies, Methode.visage, r.simule));
     } on ApiException catch (e) {
       if (mounted) setState(() {
         _analyse = false;
@@ -61,18 +60,22 @@ class _AppelVisageScreenState extends State<AppelVisageScreen> {
     } catch (e) {
       if (mounted) setState(() {
         _analyse = false;
-        _erreur = 'Impossible d\'envoyer la vidéo : $e';
+        _erreur = messageErreur(e);
       });
     }
   }
 
   /// Test sans serveur ni fichier (mode debug seulement).
   Future<void> _simuler(String seanceId) async {
-    final r = await reponseSimulee(seanceId);
-    if (!mounted) return;
-    Navigator.pushNamed(context, AppRoutes.validationAppel,
-        arguments:
-            ValidationAppelArgs(seanceId, r.lignes, r.visagesNonIdentifies));
+    try {
+      final r = await reponseSimulee(seanceId);
+      if (!mounted) return;
+      Navigator.pushNamed(context, AppRoutes.validationAppel,
+          arguments: ValidationAppelArgs(seanceId, r.lignes,
+              r.visagesNonIdentifies, Methode.visage, r.simule));
+    } catch (e) {
+      if (mounted) setState(() => _erreur = messageErreur(e));
+    }
   }
 
   @override
@@ -81,7 +84,9 @@ class _AppelVisageScreenState extends State<AppelVisageScreen> {
     return Scaffold(
       appBar: const EnseignantAppBar(
           titre: 'Appel par visages', sousTitre: 'Filmez la classe'),
-      body: Largeur(
+      body: _analyse
+          ? const AnalyseProgression()
+          : Largeur(
         child: ListView(padding: const EdgeInsets.all(16), children: [
           const Text(
             'Filmez la classe pendant 10 à 15 secondes, en balayant '
