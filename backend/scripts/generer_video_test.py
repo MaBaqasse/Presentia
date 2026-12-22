@@ -122,9 +122,12 @@ def main():
         video.write(image)
     video.release()
 
-    json_sortie = sortie.with_name("groupe_test.json")
-    json_sortie.write_text(json.dumps(fiche, ensure_ascii=False, indent=2),
-                           encoding="utf-8")
+    contenu = json.dumps(fiche, ensure_ascii=False, indent=2)
+    # Une fiche propre à chaque vidéo (pour evaluer.py) et groupe_test.json
+    # (le groupe, pour importer_visages.py).
+    json_sortie = sortie.with_suffix(".json")
+    json_sortie.write_text(contenu, encoding="utf-8")
+    sortie.with_name("groupe_test.json").write_text(contenu, encoding="utf-8")
     print(f"Vidéo : {sortie} ({a.duree:.0f} s, {len(groupe)} étudiants, "
           f"{len(absents)} absents, {len(etrangers)} étrangers)")
     print(f"Fiche : {json_sortie}")
