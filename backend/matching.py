@@ -55,8 +55,9 @@ def decouper(texte: str) -> list[tuple[str, str | None]]:
 def associer(texte: str, groupe: list[dict]) -> list[dict]:
     """Associe chaque nom entendu à un étudiant du groupe.
 
-    Chaque ligne a les clés : etudiantId, entendu, statut, confiance (0 à 1),
-    etat ("reconnu", "aVerifier" ou "nonTraite") et methode ("vocale").
+    Chaque ligne a les clés de LigneAppelVocal.toMap : etudiantId, entendu,
+    statut, confiance (entier de 0 à 100), etat ("reconnu", "aVerifier" ou
+    "nonTraite"), methode ("vocale"), vues et nbImages (toujours None en voix).
     """
     candidats = [
         (e["id"], normaliser(f"{e.get('prenom', '')} {e.get('nom', '')}"))
@@ -88,9 +89,11 @@ def associer(texte: str, groupe: list[dict]) -> list[dict]:
                 "etudiantId": etudiant,
                 "entendu": entendu,
                 "statut": statut,
-                "confiance": round(meilleur / 100, 2),
+                "confiance": int(round(meilleur)),
                 "etat": etat,
                 "methode": "vocale",
+                "vues": None,
+                "nbImages": None,
             }
         )
 
@@ -104,6 +107,8 @@ def associer(texte: str, groupe: list[dict]) -> list[dict]:
                     "confiance": 0,
                     "etat": "nonTraite",
                     "methode": "vocale",
+                    "vues": None,
+                    "nbImages": None,
                 }
             )
     return lignes

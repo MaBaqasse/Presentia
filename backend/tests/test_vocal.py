@@ -74,8 +74,10 @@ def test_meme_etudiant_cite_deux_fois_est_a_verifier():
 
 def test_cles_d_une_ligne():
     ligne = associer("Idrissi Salma présent", GROUPE)[0]
-    assert set(ligne) == {"etudiantId", "entendu", "statut", "confiance", "etat", "methode"}
-    assert 0 <= ligne["confiance"] <= 1
+    assert set(ligne) == {
+        "etudiantId", "entendu", "statut", "confiance", "etat", "methode", "vues", "nbImages",
+    }
+    assert isinstance(ligne["confiance"], int) and 0 <= ligne["confiance"] <= 100
 
 
 def _wav(frequence=16000, canaux=1, secondes=1.0, largeur=2):

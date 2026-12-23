@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:presentia/core/api/api_client.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
@@ -10,13 +11,11 @@ import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/screens/enseignant/validation_appel_screen.dart';
 import 'package:presentia/services/appel_visage_service.dart';
+import 'package:presentia/services/appel_vocal_service.dart';
 import 'package:record/record.dart';
 
-/// Appel vocal : l'enseignant dicte « nom + présent/absent », puis l'analyse
-/// propose des lignes que l'enseignant corrige dans l'écran de validation.
-///
-/// Semaine 2 : envoyer le fichier audio (_chemin) au serveur Whisper.
-/// En attendant, l'analyse est simulée sur le vrai groupe de la séance.
+/// Appel vocal : l'enseignant dicte « nom + présent/absent », le serveur
+/// (Whisper) transcrit, puis l'enseignant corrige dans l'écran de validation.
 class AppelVocalScreen extends StatefulWidget {
   const AppelVocalScreen({super.key});
 
@@ -30,19 +29,32 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
   bool _enCours = false;
   bool _analyse = false;
   int _secondes = 0;
-  String? _chemin; // fichier audio enregistré (null si micro indisponible)
+  String? _chemin; // fichier WAV enregistré (null si micro indisponible)
   String? _erreur;
 
   @override
   void dispose() {
     _timer?.cancel();
     _recorder.dispose();
+    _supprimerAudio();
     super.dispose();
   }
 
   void _message(String texte) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
+  }
+
+  /// L'audio ne reste jamais sur le téléphone après l'analyse.
+  Future<void> _supprimerAudio() async {
+    final chemin = _chemin;
+    _chemin = null;
+    if (chemin == null) return;
+    try {
+      await File(chemin).delete();
+    } catch (_) {
+      // déjà supprimé
+    }
   }
 
   Future<void> _basculer() async {
@@ -55,12 +67,18 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
   }
 
   Future<void> _demarrer() async {
+    await _supprimerAudio();
     try {
       if (await _recorder.hasPermission()) {
         final chemin = '${Directory.systemTemp.path}/appel_'
-            '${DateTime.now().millisecondsSinceEpoch}.m4a';
+            '${DateTime.now().millisecondsSinceEpoch}.wav';
+        // WAV 16 kHz mono : le format lu directement par le serveur
         await _recorder.start(
-          const RecordConfig(encoder: AudioEncoder.aacLc),
+          const RecordConfig(
+            encoder: AudioEncoder.wav,
+            sampleRate: 16000,
+            numChannels: 1,
+          ),
           path: chemin,
         );
         _chemin = chemin;
@@ -72,13 +90,14 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
     }
     if (!mounted) return;
     _timer?.cancel();
+    setState(() {
+      _secondes = 0;
+      _enCours = true;
+      _erreur = null;
+    });
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() => _secondes++);
-    });
-    setState(() {
-      _enCours = true;
-      _erreur = null;
     });
   }
 
@@ -107,16 +126,34 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
       _erreur = null;
     });
     try {
-      // Semaine 2 : envoyer _chemin à l'API (Whisper) et lire les lignes.
-      final r = await reponseSimulee(seanceId);
+      final chemin = _chemin;
+      final resultat = chemin == null
+          ? ResultatAppelVocal(
+              lignes: (await reponseSimulee(seanceId)).lignes,
+              simule: true,
+            )
+          : await analyserAudio(seanceId: seanceId, cheminAudio: chemin);
+      await _supprimerAudio();
       if (!mounted) return;
-      setState(() => _analyse = false);
-      _message('Mode démonstration : transcription simulée');
+      setState(() {
+        _analyse = false;
+        _secondes = 0;
+      });
+      if (resultat.simule) {
+        _message('Mode démonstration : transcription simulée');
+      }
       Navigator.pushNamed(
         context,
         AppRoutes.validationAppel,
-        arguments: ValidationAppelArgs(seanceId, r.lignes, 0, Methode.vocale),
+        arguments:
+            ValidationAppelArgs(seanceId, resultat.lignes, 0, Methode.vocale),
       );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _analyse = false;
+        _erreur = e.message;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -159,9 +196,10 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Dictez le nom de chaque étudiant suivi de '
-                            '« présent » ou « absent ». Vous validerez '
-                            'avant tout enregistrement.',
+                            'Dites le nom de chaque étudiant, puis '
+                            '«\u00A0présent\u00A0» ou «\u00A0absent\u00A0». '
+                            'Exemple\u00A0: «\u00A0Idrissi Salma, présent\u00A0». '
+                            'Vous validerez avant tout enregistrement.',
                             style: texte.bodyMedium,
                           ),
                         ),
@@ -203,11 +241,14 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
                 Text(_chrono, style: texte.headlineMedium),
                 const SizedBox(height: 8),
                 Text(
-                  _enCours
-                      ? 'Enregistrement en cours…'
-                      : (_secondes == 0
-                          ? 'Appuyez sur le micro pour commencer'
-                          : 'Enregistrement en pause'),
+                  _analyse
+                      ? 'Analyse en cours… (le premier appel est plus long)'
+                      : (_enCours
+                          ? 'Enregistrement en cours…'
+                          : (_secondes == 0
+                              ? 'Appuyez sur le micro pour commencer'
+                              : 'Enregistrement terminé')),
+                  textAlign: TextAlign.center,
                   style: texte.bodyMedium,
                 ),
                 if (_erreur != null) ...[

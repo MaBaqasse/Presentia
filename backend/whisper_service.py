@@ -9,6 +9,7 @@ Le modèle se charge une seule fois, au premier appel (environ 300 Mo pour
 
 import io
 import os
+import threading
 import wave
 
 import numpy as np
@@ -18,6 +19,7 @@ FREQUENCE = 16000  # Hz, imposé par Whisper
 DUREE_MAX = 180  # secondes
 
 _pipeline = None
+_verrou = threading.Lock()  # un seul calcul à la fois sur le processeur
 
 
 class AudioInvalide(ValueError):
@@ -60,16 +62,17 @@ def _charger():
     if _pipeline is None:
         from transformers import pipeline  # import tardif : le serveur démarre vite
 
-        _pipeline = pipeline("automatic-speech-recognition", model=MODELE, device=-1)
+        _pipeline = pipeline("automatic-speech-recognition", model=MODELE)
     return _pipeline
 
 
 def transcrire(octets_wav: bytes) -> str:
     """Renvoie le texte dit en français."""
     audio = lire_wav(octets_wav)
-    sortie = _charger()(
-        {"raw": audio, "sampling_rate": FREQUENCE},
-        chunk_length_s=30,
-        generate_kwargs={"language": "french", "task": "transcribe"},
-    )
+    with _verrou:
+        sortie = _charger()(
+            {"raw": audio, "sampling_rate": FREQUENCE},
+            chunk_length_s=30,
+            generate_kwargs={"language": "french", "task": "transcribe"},
+        )
     return str(sortie["text"]).strip()
