@@ -2,33 +2,39 @@
 
 > **L’appel intelligent, par la voix ou le visage.**
 
-Application mobile Flutter de gestion des absences, avec appel vocal assisté par intelligence artificielle.
+Application mobile Flutter de gestion des absences, avec appel vocal ou par visages, assisté par intelligence artificielle.
 Projet du module **Développement Mobile** (équipe de 5 personnes).
 
 ## Le principe
 
-L'enseignant dicte le nom de chaque étudiant suivi de « présent » ou « absent ». L'IA transcrit, puis l'enseignant **valide avant tout enregistrement** : aucune absence n'est créée sans validation humaine.
+L'enseignant fait l'appel par la voix (il dicte chaque nom suivi de « présent » ou « absent ») ou par une courte vidéo de la classe. L'IA propose un résultat, puis l'enseignant **valide avant tout enregistrement** : aucune absence n'est créée sans validation humaine.
 
 Trois espaces :
 
 | Rôle           | Ce qu'il fait                                      |
 | -------------- | -------------------------------------------------- |
 | Étudiant       | Consulte ses absences, dépose une réclamation      |
-| Enseignant     | Appel manuel ou vocal, traitement des réclamations |
+| Enseignant     | Appel manuel, vocal ou par visages, réclamations   |
 | Administrateur | Comptes, affectations, statistiques                |
 
 ## État du projet
 
-**Semaine 1 (maquettes) :** 12 écrans navigables avec des données factices. Pas encore de Firebase ni de backend : tout fonctionne sans connexion internet et sans serveur.
+Présentation prévue le 28 décembre 2026.
 
-Déjà en place :
+Sur `main` :
 
-- le thème bleu, les widgets communs, les 8 modèles et les données factices (`MockData`) ;
-- la **connexion** avec redirection selon le rôle, et la **déconnexion** ;
-- l'espace administrateur avec barre de navigation du bas ;
-- le logo de l'application et son icône Android.
+- connexion Firebase, avec redirection selon le rôle ;
+- espace administrateur : comptes, affectations, statistiques ;
+- espace enseignant : séances, feuille d'appel, réclamations ;
+- appel par visages : analyse d'une vidéo par le serveur, puis validation par l'enseignant ;
+- espace étudiant : absences et réclamations, enregistrées dans Firestore ;
+- serveur FastAPI : comptes et appel par visages.
 
-Semaine 2 : Firebase (Authentication, Firestore, notifications) et backend Python (appel vocal, comptes). Le planning complet se trouve dans le rapport du projet.
+Encore à terminer :
+
+- appel vocal ;
+- notifications : la bannière dans l'application est à vérifier, la notification sur le téléphone (Cloud Messaging) n'est pas encore faite ;
+- réglage des seuils de reconnaissance.
 
 ## Technologies
 
@@ -36,7 +42,8 @@ Semaine 2 : Firebase (Authentication, Firestore, notifications) et backend Pytho
 - `provider` pour la gestion d'état (par exemple, savoir qui est connecté)
 - `intl` pour les dates, `fl_chart` pour les graphiques
 - `flutter_launcher_icons` (outil de développement) pour l'icône de l'application
-- Semaine 2 : Firebase (Authentication, Firestore, Cloud Messaging) et backend Python FastAPI avec Whisper
+- Firebase (Authentication, Firestore, Cloud Messaging)
+- Backend Python FastAPI ; OpenCV (YuNet et SFace) pour les visages ; Whisper prévu pour la voix
 
 ## Installer le projet chez soi
 
@@ -94,7 +101,7 @@ flutter analyze | grep -v deprecated_member_use
 flutter test
 ```
 
-Ils vérifient les modèles, la cohérence des données factices et la connexion. Après avoir modifié `MockData`, relancez-les.
+Ils vérifient notamment les modèles, la connexion, les droits par rôle et les messages d'erreur. Après avoir modifié `MockData`, relancez-les.
 
 ## Structure du projet
 
@@ -105,6 +112,8 @@ presentia/
 +-- assets/images/                logo.png, launcher_foreground.png
 +-- test/                         tests automatiques (P1)
 +-- android/                      configuration Android (icône, nom de l'application)
++-- backend/                      serveur Python (comptes, appel par visages)
++-- firestore.rules               règles de sécurité (P1)
 +-- lib/
     +-- main.dart, app.dart
     +-- core/
@@ -115,13 +124,13 @@ presentia/
     +-- models/                   utilisateur, groupe, module, affectation,
     |                             seance, absence, reclamation, ligne_appel_vocal
     +-- data/                     mock_data.dart (données factices)
-    +-- services/                 auth_service.dart (semaine 2 : autres services)
+    +-- services/                 authentification, séances, appel par visages, etc.
     +-- screens/
         +-- auth/                 Connexion
         +-- admin/                Comptes, Création de compte, Affectations,
         |                         Statistiques, AdminShell
         +-- enseignant/           Séances, Feuille d'appel, Réclamations,
-        |                         Appel vocal, Validation
+        |                         Appel vocal, Appel visage, Validation
         +-- etudiant/             Mes absences, Nouvelle réclamation
 ```
 
@@ -315,7 +324,7 @@ Utilisation : `AppColors.primary`, `AppColors.present`, etc. (fichier `lib/core/
 | P2       | Hanan  | Espace admin, comptes                                          | <x.y.z> | 3.10.8  |
 | P3       | <nom>  | Espace enseignant                                              | <x.y.z> | <x.y.z> |
 | P4       | <nom>  | <rôle>                                                         | <x.y.z> | <x.y.z> |
-| P5       | <nom>  | <rôle>                                                         | <x.y.z> | <x.y.z> |
+| P5       | Hajar  | Intégration, README, tests de bout en bout | 3.50.2  | 3.14.2  |
 
 Le projet exige `sdk: ^3.10.0` : un Dart plus ancien ne peut pas le compiler.
 

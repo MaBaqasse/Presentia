@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:presentia/core/widgets/chargement_view.dart';
+import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/app_bar_custom.dart';
@@ -28,13 +30,17 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_absences == null) {
-      final id = context.read<AuthService>().utilisateur?.id ?? '';
-      _absences = SeanceService.absencesDeEtudiant(id);
-      _reclamations = SeanceService.reclamationsDeEtudiant(id);
-      _notifications = SeanceService.notificationsDeEtudiant(id);
-    }
+    if (_absences == null) _ecouter();
   }
+
+  void _ecouter() {
+    final id = context.read<AuthService>().utilisateur?.id ?? '';
+    _absences = SeanceService.absencesDeEtudiant(id);
+    _reclamations = SeanceService.reclamationsDeEtudiant(id);
+    _notifications = SeanceService.notificationsDeEtudiant(id);
+  }
+
+  void _recharger() => setState(_ecouter);
 
   Widget _bandeau() => StreamBuilder<List<NotificationApp>>(
         stream: _notifications,
@@ -68,15 +74,21 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
           title: 'Mes absences', showBackButton: false, showLogout: true),
       body: Largeur(
         child: StreamBuilder<List<Absence>>(
+          key: ObjectKey(_absences),
           stream: _absences,
           builder: (context, a) {
-            if (a.hasError) return EtatVide('Erreur : ${a.error}');
+            if (a.hasError) {
+              return ErreurView(erreur: a.error!, onRetry: _recharger);
+            }
             if (!a.hasData) {
-              return const Center(child: CircularProgressIndicator());
+              return const ChargementView();
             }
             return StreamBuilder<List<Reclamation>>(
               stream: _reclamations,
               builder: (context, r) {
+                if (r.hasError) {
+                  return ErreurView(erreur: r.error!, onRetry: _recharger);
+                }
                 final recl = {for (final x in r.data ?? <Reclamation>[]) x.id: x};
                 final liste = a.data!
                     .where((x) => x.statut != StatutAbsence.present)

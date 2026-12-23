@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/errors/message_erreur.dart';
+import 'package:presentia/core/widgets/chargement_view.dart';
+import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
@@ -17,8 +20,12 @@ class ValidationAppelArgs {
   final List<LigneAppelVocal> lignes;
   final int visagesNonIdentifies;
   final Methode methode;
+  /// Vrai si la réponse est simulée (mode démonstration).
+  final bool simule;
   const ValidationAppelArgs(this.seanceId, this.lignes,
-      [this.visagesNonIdentifies = 0, this.methode = Methode.visage]);
+      [this.visagesNonIdentifies = 0,
+      this.methode = Methode.visage,
+      this.simule = false]);
 }
 
 class ValidationAppelScreen extends StatefulWidget {
@@ -88,7 +95,7 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _envoi = false);
-      messager.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      messager.showSnackBar(SnackBar(content: Text(messageErreur(e))));
     }
   }
 
@@ -115,15 +122,32 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
         child: FutureBuilder<List<Utilisateur>>(
           future: _etudiants,
           builder: (context, snap) {
-            if (snap.hasError) return EtatVide('Erreur : ${snap.error}');
-            if (!snap.hasData) {
-              return const Center(child: CircularProgressIndicator());
+            if (snap.hasError) {
+              return ErreurView(
+                  erreur: snap.error!,
+                  onRetry: () => setState(
+                      () => _etudiants = _charger(args.seanceId)));
+            }
+            if (snap.connectionState != ConnectionState.done) {
+              return const ChargementView();
             }
             final etudiants = snap.data!;
             final noms = {for (final e in etudiants) e.id: e};
             int nb(String etat) =>
                 args.lignes.where((l) => l.etat.name == etat).length;
             return Column(children: [
+              if (args.simule)
+                Container(
+                  width: double.infinity,
+                  color: AppColors.pending.withValues(alpha: 0.12),
+                  padding: const EdgeInsets.all(10),
+                  child: const Text(
+                    'Réponse enregistrée (mode démonstration)',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: AppColors.pending, fontWeight: FontWeight.bold),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                 child: Text(
