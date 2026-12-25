@@ -1,7 +1,8 @@
 """Transcription de l'appel vocal avec Whisper (Hugging Face Transformers).
 
-L'application envoie un fichier WAV (16 bits). Il est lu en mémoire : l'audio
-n'est jamais écrit sur le disque du serveur, donc rien à supprimer ensuite.
+L'application envoie un fichier WAV (16 bits). Ce module le décode en mémoire
+et ne crée aucun fichier. (Avant d'arriver ici, FastAPI peut avoir placé la
+requête dans un fichier temporaire ; routes_vocal.py le ferme dès la lecture.)
 Le modèle se charge une seule fois, au premier appel (environ 300 Mo pour
 "whisper-base"). Pour changer de modèle :
     export PRESENTIA_WHISPER_MODELE=openai/whisper-small

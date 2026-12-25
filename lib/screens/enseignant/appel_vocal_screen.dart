@@ -28,6 +28,10 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
   Timer? _timer;
   bool _enCours = false;
   bool _analyse = false;
+
+  /// Posé AVANT le premier `await` d'une action : bloque un deuxième appui
+  /// (le micro ou « Arrêter et analyser ») tant que la première n'est pas finie.
+  bool _occupe = false;
   int _secondes = 0;
   String? _chemin; // fichier WAV enregistré (null si micro indisponible)
   String? _erreur;
@@ -58,11 +62,16 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
   }
 
   Future<void> _basculer() async {
-    if (_analyse) return;
-    if (_enCours) {
-      await _arreter();
-    } else {
-      await _demarrer();
+    if (_occupe || _analyse) return;
+    _occupe = true; // avant le premier await
+    try {
+      if (_enCours) {
+        await _arreter();
+      } else {
+        await _demarrer();
+      }
+    } finally {
+      _occupe = false;
     }
   }
 
@@ -114,52 +123,62 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
   }
 
   Future<void> _analyser(String seanceId) async {
-    if (_analyse) return;
+    if (_occupe || _analyse) return;
     if (_secondes == 0) {
       _message('Appuyez sur le micro et dictez les noms d\'abord.');
       return;
     }
-    if (_enCours) await _arreter();
-    if (!mounted) return;
+    _occupe = true; // avant le premier await : un 2e appui est ignoré
     setState(() {
       _analyse = true;
       _erreur = null;
     });
     try {
+      if (_enCours) await _arreter();
       final chemin = _chemin;
+      // Micro refusé ou indisponible (chemin == null) : réponse simulée, comme
+      // quand le serveur est injoignable en mode hors ligne.
       final resultat = chemin == null
           ? ResultatAppelVocal(
               lignes: (await reponseSimulee(seanceId)).lignes,
               simule: true,
             )
           : await analyserAudio(seanceId: seanceId, cheminAudio: chemin);
-      await _supprimerAudio();
       if (!mounted) return;
-      setState(() {
-        _analyse = false;
-        _secondes = 0;
-      });
       if (resultat.simule) {
         _message('Mode démonstration : transcription simulée');
       }
       Navigator.pushNamed(
         context,
         AppRoutes.validationAppel,
-        arguments:
-            ValidationAppelArgs(seanceId, resultat.lignes, 0, Methode.vocale),
+        arguments: ValidationAppelArgs(
+          seanceId,
+          resultat.lignes,
+          0,
+          Methode.vocale,
+          resultat.simule, // l'écran de validation affiche le bandeau « simulé »
+        ),
       );
     } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _analyse = false;
-        _erreur = e.message;
-      });
+      if (mounted) {
+        setState(() => _erreur = '${e.message}\n'
+            'L\'enregistrement a été supprimé : refaites l\'appel.');
+      }
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _analyse = false;
-        _erreur = 'Impossible d\'analyser l\'appel : $e';
-      });
+      if (mounted) {
+        setState(() => _erreur = 'Impossible d\'analyser l\'appel : $e\n'
+            'L\'enregistrement a été supprimé : refaites l\'appel.');
+      }
+    } finally {
+      // L'audio ne reste jamais sur le téléphone : succès comme erreur.
+      await _supprimerAudio();
+      _occupe = false;
+      if (mounted) {
+        setState(() {
+          _analyse = false;
+          _secondes = 0;
+        });
+      }
     }
   }
 

@@ -3,7 +3,9 @@
 Même principe que /appel-visage (routes_visage.py, P1) :
   - réservée aux enseignants (jeton Firebase vérifié par auth_firebase) ;
   - le serveur ne lit pas Firestore : l'application envoie la liste du groupe ;
-  - l'audio est lu en mémoire, jamais enregistré sur le disque ;
+  - notre code lit l'audio en mémoire et ne l'écrit nulle part ; FastAPI peut
+    toutefois le placer dans un fichier temporaire pendant la requête (au-delà
+    d'environ 1 Mo) : la route le ferme dès qu'il est lu, ce qui le supprime ;
   - rien n'est écrit en base : l'enseignant valide dans l'application.
 """
 
@@ -43,7 +45,10 @@ def appel_vocal(
     except ValueError:  # JSON illisible ou mauvaise forme
         return _erreur(422, "groupe_invalide", "La liste du groupe est illisible.")
 
-    octets = audio.file.read(TAILLE_MAX + 1)
+    try:
+        octets = audio.file.read(TAILLE_MAX + 1)
+    finally:
+        audio.file.close()  # supprime tout de suite l'éventuel fichier temporaire
     if len(octets) > TAILLE_MAX:
         return _erreur(413, "audio_trop_lourd", "L'enregistrement est trop long : refaites l'appel en plusieurs fois.")
 

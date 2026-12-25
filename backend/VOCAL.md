@@ -14,8 +14,11 @@ membres de l'équipe et pour toute personne qui relit les Pull Requests de P4.
   l'audio au serveur, puis l'écran de validation s'ouvre avec les propositions.
 - **Côté serveur (Python / FastAPI)** : une route `POST /appel-vocal`, protégée comme
   `/appel-visage` (jeton Firebase, rôle enseignant).
-- **Vie privée** : l'audio n'est jamais écrit sur le serveur (lu en mémoire) et le fichier du
-  téléphone est supprimé après l'analyse. Le texte transcrit n'est pas conservé.
+- **Vie privée** : le serveur ne conserve pas l'audio. Notre code le lit en mémoire ; FastAPI peut
+  toutefois le placer dans un **fichier temporaire** pendant la requête (au-delà d'environ 1 Mo).
+  La route ferme ce fichier dès l'audio lu, ce qui le supprime ; sinon il est supprimé à la fin de la
+  requête. Le fichier du téléphone est supprimé après l'analyse, **y compris en cas d'erreur**. Le texte
+  transcrit n'est pas conservé.
 - **Tests** : 23 tests automatiques ajoutés (matching, lecture audio, route) ; la suite complète
   du backend passe (82 tests au moment de l'écriture).
 
@@ -166,8 +169,18 @@ Vérifié :
   « non traité », et l'enseignant corrige dans l'écran de validation.
 - Le premier appel après le démarrage du serveur est lent (chargement du modèle).
 - Un seul calcul Whisper à la fois (un verrou protège le processeur).
-- Si le micro est refusé ou indisponible, l'écran passe en enregistrement **simulé** et affiche
-  « Mode démonstration » : les lignes viennent alors de `reponseSimulee`, pas de Whisper.
+- Fichier temporaire : pendant la requête, FastAPI peut écrire l'audio dans un fichier temporaire du
+  serveur (au-delà d'environ 1 Mo). Il est supprimé à la fermeture de la requête ; ce n'est donc pas
+  « jamais sur le disque », mais « jamais conservé ».
+- Si le micro est refusé ou indisponible, l'écran passe en enregistrement **simulé** : les lignes
+  viennent de `reponseSimulee`, pas de Whisper. L'écran affiche « Mode démonstration » et transmet
+  `simule: true` à `ValidationAppelArgs`, ce qui fait apparaître le bandeau « simulé » dans l'écran de
+  validation. Le résultat est le même quand le serveur est injoignable en mode hors ligne
+  (`AppConfig.modeHorsLigne`), comme pour l'appel par visages.
+- Les boutons (micro et « Arrêter et analyser ») sont bloqués dès le premier appui : un indicateur
+  `_occupe` est posé avant le premier `await`, donc un double appui est ignoré.
+- Le fichier audio du téléphone est supprimé dans un bloc `finally` : après un succès **et** après
+  une erreur. Après une erreur, l'enseignant refait l'appel (message affiché à l'écran).
 - La trace de l'appel dans la collection `appelsVocaux` (sans audio), prévue au rapport, n'est
   pas encore faite.
 
