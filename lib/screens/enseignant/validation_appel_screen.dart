@@ -169,7 +169,7 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: CustomButton(
-                  label: 'Valider l\'appel',
+                  label: 'Valider et notifier',
                   isLoading: _envoi,
                   onPressed: _valider,
                 ),
