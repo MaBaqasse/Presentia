@@ -1,0 +1,10 @@
+# Volet vocal (P4) : Whisper + comparaison des noms.
+# Installe aussi les dépendances communes du serveur (FastAPI, Firebase...).
+-r requirements_visage.txt
+
+transformers
+rapidfuzz
+
+# PyTorch n'est PAS listé ici : la version par défaut de pip est énorme
+# (bibliothèques pour carte graphique). Sur un PC sans carte graphique :
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
