@@ -7,7 +7,7 @@ import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/models/seance.dart';
-import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/services/auth_service.dart';
 import 'package:presentia/services/seance_service.dart';
@@ -57,11 +57,12 @@ class _SeancesScreenState extends State<SeancesScreen> {
   Widget build(BuildContext context) {
     final enseignantId = context.read<AuthService>().utilisateur?.id ?? '';
 
-    return Scaffold(
-      appBar: const EnseignantAppBar(
+    return DecorP3(
+        child: Scaffold(
+      appBar: const BarreP3(
         titre: 'Mes séances',
         sousTitre: 'Appels et présences',
-        avecCompte: true,
+        actions: [MenuCompteP3()],
       ),
       body: Largeur(
         child: FutureBuilder<List<Map<String, String>>>(
@@ -108,24 +109,40 @@ class _SeancesScreenState extends State<SeancesScreen> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
                           child: Text(formaterDate(seances[i].date),
-                              style: styleTitre),
+                              style: const TextStyle(
+                                  color: C.violet,
+                                  fontWeight: FontWeight.bold)),
                         ),
-                      Card(
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.all(12),
-                          leading: const Pastille(icone: Icons.event_note),
-                          title: Text(
-                              '${modules[seances[i].moduleId] ?? seances[i].moduleId} – '
-                              '${groupes[seances[i].groupeId] ?? seances[i].groupeId}',
-                              style: styleTitre),
-                          subtitle: Text(seances[i].horaire),
-                          trailing: CustomButton(
-                            label: 'Ouvrir',
-                            fullWidth: false,
-                            onPressed: () => Navigator.pushNamed(
-                                context, AppRoutes.feuilleAppel,
-                                arguments: seances[i].id),
-                          ),
+                      Entree(
+                        rang: i,
+                        child: CarteVerre(
+                          child: Row(children: [
+                            const Halo(icone: Icons.event_note),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                        '${modules[seances[i].moduleId] ?? seances[i].moduleId} – '
+                                        '${groupes[seances[i].groupeId] ?? seances[i].groupeId}',
+                                        style: const TextStyle(
+                                            color: C.texte,
+                                            fontWeight: FontWeight.bold)),
+                                    Text(seances[i].horaire,
+                                        style:
+                                            const TextStyle(color: C.doux)),
+                                  ]),
+                            ),
+                            const SizedBox(width: 8),
+                            CustomButton(
+                              label: 'Ouvrir',
+                              fullWidth: false,
+                              onPressed: () => Navigator.pushNamed(
+                                  context, AppRoutes.feuilleAppel,
+                                  arguments: seances[i].id),
+                            ),
+                          ]),
                         ),
                       ),
                     ],
@@ -136,6 +153,6 @@ class _SeancesScreenState extends State<SeancesScreen> {
           },
         ),
       ),
-    );
+    ));
   }
 }

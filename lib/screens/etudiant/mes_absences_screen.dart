@@ -3,10 +3,9 @@ import 'package:provider/provider.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
-import 'package:presentia/core/theme/app_colors.dart';
-import 'package:presentia/core/widgets/app_bar_custom.dart';
+import 'package:presentia/core/widgets/logout_button.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
-import 'package:presentia/core/widgets/status_chip.dart';
 import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/reclamation.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
@@ -39,19 +38,33 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
     });
   }
 
-  Widget _choixModule(List<String> modules) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: DropdownButton<String>(
-          isExpanded: true,
-          value: modules.contains(_filtre) ? _filtre : '',
-          items: [
-            const DropdownMenuItem(value: '', child: Text('Module : tous')),
-            for (final m in modules)
-              DropdownMenuItem(value: m, child: Text('Module : $m')),
-          ],
-          onChanged: (v) => setState(() => _filtre = v ?? ''),
-        ),
-      );
+  Widget _puceModule(String valeur, String label, String filtre) {
+    final choisi = filtre == valeur;
+    return ChoiceChip(
+      label: Text(label),
+      selected: choisi,
+      showCheckmark: false,
+      selectedColor: C.violet,
+      backgroundColor: C.verre,
+      side: const BorderSide(color: C.trait),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      labelStyle: TextStyle(
+          color: choisi ? Colors.white : C.texte,
+          fontWeight: FontWeight.bold),
+      onSelected: (_) => setState(() => _filtre = valeur),
+    );
+  }
+
+  Widget _choixModule(List<String> modules) {
+    final filtre = modules.contains(_filtre) ? _filtre : '';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Wrap(spacing: 8, children: [
+        _puceModule('', 'Tous', filtre),
+        for (final m in modules) _puceModule(m, m, filtre),
+      ]),
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -74,11 +87,10 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
           final nonLues = (snap.data ?? []).where((n) => !n.lue).toList();
           if (nonLues.isEmpty) return const SizedBox.shrink();
           final n = nonLues.first;
-          return Card(
-            color: AppColors.primary.withValues(alpha: 0.1),
+          return CarteVerre(
+            padding: EdgeInsets.zero,
             child: ListTile(
-              leading:
-                  const Icon(Icons.notifications_active, color: AppColors.primary),
+              leading: const Halo(icone: Icons.notifications_active),
               title: Text(n.message),
               subtitle: nonLues.length > 1
                   ? Text('+ ${nonLues.length - 1} autre(s) notification(s)')
@@ -95,9 +107,10 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: const AppBarCustom(
-          title: 'Mes absences', showBackButton: false, showLogout: true),
+    return DecorP3(
+        child: Scaffold(
+      appBar: const BarreP3(
+          titre: 'Mes absences', retour: false, actions: [LogoutButton()]),
       body: Largeur(
         child: StreamBuilder<List<Absence>>(
           key: ObjectKey(_absences),
@@ -139,9 +152,14 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
                     _bandeau(),
                     if (modules.isNotEmpty) _choixModule(modules),
                     if (liste.isEmpty) const EtatVide('Aucune absence'),
-                    for (final x in visibles)
-                      _CarteAbsence(
-                          key: ValueKey(x.id), absence: x, reclamation: recl[x.id]),
+                    for (var i = 0; i < visibles.length; i++)
+                      Entree(
+                        key: ValueKey(visibles[i].id),
+                        rang: i,
+                        child: _CarteAbsence(
+                            absence: visibles[i],
+                            reclamation: recl[visibles[i].id]),
+                      ),
                   ],
                 );
               },
@@ -149,12 +167,12 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
           },
         ),
       ),
-    );
+    ));
   }
 }
 
 class _CarteAbsence extends StatefulWidget {
-  const _CarteAbsence({super.key, required this.absence, this.reclamation});
+  const _CarteAbsence({required this.absence, this.reclamation});
   final Absence absence;
   final Reclamation? reclamation;
   @override
@@ -171,28 +189,24 @@ class _CarteAbsenceState extends State<_CarteAbsence> {
     final rec = widget.reclamation;
     final Object? reponse = rec?.reponse;
 
-    final StatusChip puce;
+    final Puce puce;
     var peutReclamer = false;
     if (a.statut == StatutAbsence.annulee) {
-      puce = const StatusChip(type: StatusType.present, label: 'Absence annulée');
+      puce = const Puce('Absence annulée');
     } else if (rec == null) {
-      puce = const StatusChip(type: StatusType.absent, label: 'Absent');
+      puce = const Puce('Absent', forte: true);
       peutReclamer = true;
     } else {
       puce = switch (rec.statut) {
-        StatutReclamation.enAttente =>
-          const StatusChip(type: StatusType.pending, label: 'En attente'),
-        StatutReclamation.acceptee =>
-          const StatusChip(type: StatusType.present, label: 'Acceptée'),
-        StatutReclamation.refusee =>
-          const StatusChip(type: StatusType.absent, label: 'Refusée'),
+        StatutReclamation.enAttente => const Puce('En attente'),
+        StatutReclamation.acceptee => const Puce('Acceptée'),
+        StatutReclamation.refusee => const Puce('Refusée', forte: true),
       };
     }
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: FutureBuilder<ContexteReclamation>(
+    return CarteVerre(
+      padding: const EdgeInsets.all(16),
+      child: FutureBuilder<ContexteReclamation>(
           future: _ctx,
           builder: (context, snap) {
             final c = snap.data;
@@ -200,14 +214,19 @@ class _CarteAbsenceState extends State<_CarteAbsence> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    const Pastille(icone: Icons.event_busy),
+                    const Halo(icone: Icons.event_busy),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(c?.module ?? '…', style: styleTitre),
-                            if (c?.date != null) Text(_jour(c!.date!)),
+                            Text(c?.module ?? '…',
+                                style: const TextStyle(
+                                    color: C.texte,
+                                    fontWeight: FontWeight.bold)),
+                            if (c?.date != null)
+                              Text(_jour(c!.date!),
+                                  style: const TextStyle(color: C.doux)),
                           ]),
                     ),
                     puce,
@@ -215,7 +234,7 @@ class _CarteAbsenceState extends State<_CarteAbsence> {
                   if (reponse != null && '$reponse'.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text('Réponse : $reponse',
-                        style: const TextStyle(color: AppColors.neutral)),
+                        style: const TextStyle(color: C.doux)),
                   ],
                   if (peutReclamer) ...[
                     const SizedBox(height: 12),
@@ -230,7 +249,6 @@ class _CarteAbsenceState extends State<_CarteAbsence> {
                 ]);
           },
         ),
-      ),
     );
   }
 }

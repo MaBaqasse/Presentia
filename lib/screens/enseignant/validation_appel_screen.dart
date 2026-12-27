@@ -3,13 +3,11 @@ import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
-import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
-import 'package:presentia/core/widgets/status_chip.dart';
 import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/ligne_appel_vocal.dart';
 import 'package:presentia/models/utilisateur.dart';
-import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/services/seance_service.dart';
 
@@ -99,24 +97,61 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
     }
   }
 
-  StatusChip _puce(String etat) => switch (etat) {
-        'reconnu' =>
-          const StatusChip(type: StatusType.present, label: 'Reconnu'),
-        'aVerifier' =>
-          const StatusChip(type: StatusType.pending, label: 'À vérifier'),
-        'nonReconnu' =>
-          const StatusChip(type: StatusType.neutral, label: 'Non reconnu'),
-        'sansPhoto' =>
-          const StatusChip(type: StatusType.neutral, label: 'Sans photo'),
-        _ => const StatusChip(type: StatusType.neutral, label: 'Non traité'),
+  Puce _puce(String etat) => switch (etat) {
+        'reconnu' => const Puce('Reconnu', forte: true),
+        'aVerifier' => const Puce('À vérifier'),
+        'nonReconnu' => const Puce('Non reconnu'),
+        'sansPhoto' => const Puce('Sans photo'),
+        _ => const Puce('Non traité'),
       };
+
+  Widget _rond(int i, StatutAbsence statut, IconData icone, String label) {
+    final choisi = _decision(i) == statut;
+    final fond = choisi
+        ? (statut == StatutAbsence.present ? C.violet : C.texte)
+        : Colors.transparent;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: choisi,
+        child: Material(
+          color: fond,
+          borderRadius: BorderRadius.circular(22),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            // Toucher à nouveau retire le choix, comme avant.
+            onTap: () => setState(() {
+              if (choisi) {
+                _choix.remove(i);
+              } else {
+                _choix[i] = statut;
+              }
+            }),
+            child: SizedBox(
+              height: 44,
+              child:
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(icone, size: 18, color: choisi ? Colors.white : C.violet),
+                const SizedBox(width: 6),
+                Text(label,
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: choisi ? Colors.white : C.texte)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final args = _args!;
     final source = args.methode == Methode.vocale ? 'voix' : 'visages';
-    return Scaffold(
-      appBar: EnseignantAppBar(
+    return DecorP3(
+        child: Scaffold(
+      appBar: BarreP3(
           titre: "Validation de l'appel", sousTitre: 'Source : $source'),
       body: Largeur(
         child: FutureBuilder<List<Utilisateur>>(
@@ -136,49 +171,47 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
             int nb(String etat) =>
                 args.lignes.where((l) => l.etat.name == etat).length;
             return Column(children: [
-              if (args.simule)
-                Container(
-                  width: double.infinity,
-                  color: AppColors.pending.withValues(alpha: 0.12),
-                  padding: const EdgeInsets.all(10),
-                  child: const Text(
-                    'Réponse enregistrée (mode démonstration)',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        color: AppColors.pending, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text(
-                  '${nb('reconnu')} reconnus · ${nb('aVerifier')} à vérifier · '
-                  '${nb('nonReconnu') + nb('sansPhoto') + nb('nonTraite')} à décider',
-                  style: styleTitre,
-                ),
-              ),
-              if (args.visagesNonIdentifies > 0)
-                Text('${args.visagesNonIdentifies} visages non identifiés dans la vidéo',
-                    style: const TextStyle(color: AppColors.neutral)),
               Expanded(
                 child: ListView(children: [
+                  if (args.simule)
+                    const CarteVerre(
+                      child: Text(
+                        'Réponse enregistrée (mode démonstration)',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: C.texte, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  AnneauResultat(
+                    reconnus: nb('reconnu'),
+                    aVerifier: nb('aVerifier'),
+                    aDecider:
+                        nb('nonReconnu') + nb('sansPhoto') + nb('nonTraite'),
+                    note: args.visagesNonIdentifies > 0
+                        ? '${args.visagesNonIdentifies} visages non identifiés dans la vidéo'
+                        : null,
+                  ),
+                  const SizedBox(height: 8),
                   if (args.lignes.isEmpty) const EtatVide('Aucun résultat'),
                   for (var i = 0; i < args.lignes.length; i++)
-                    _ligne(i, noms, etudiants),
+                    Entree(rang: i, child: _ligne(i, noms, etudiants)),
                 ]),
               ),
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: CustomButton(
-                  label: 'Valider et notifier',
-                  isLoading: _envoi,
-                  onPressed: _valider,
+                child: Reflet(
+                  child: CustomButton(
+                    label: 'Valider et notifier',
+                    isLoading: _envoi,
+                    onPressed: _valider,
+                  ),
                 ),
               ),
             ]);
           },
         ),
       ),
-    );
+    ));
   }
 
   Widget _ligne(int i, Map<String, Utilisateur> noms, List<Utilisateur> etudiants) {
@@ -195,73 +228,61 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
       if (conf is num && conf > 0) '${conf.round()} %',
       if (vues is int && nbImages is int) 'vu sur $vues/$nbImages images',
     ].join(' · ');
-    final decision = _decision(i);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Pastille(
-                texte: u != null ? '${u.prenom[0]}${u.nom[0]}' : '?'),
-            const SizedBox(width: 12),
-            Expanded(
+    return CarteVerre(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Halo(texte: u != null ? '${u.prenom[0]}${u.nom[0]}' : '?'),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(nom, style: styleTitre),
+                    Text(nom,
+                        style: const TextStyle(
+                            color: C.texte,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold)),
                     if (details.isNotEmpty)
                       Text(details,
-                          style: const TextStyle(color: AppColors.neutral)),
+                          style:
+                              const TextStyle(color: C.doux, fontSize: 12)),
                   ]),
             ),
-            _puce(l.etat.name),
-          ]),
-          const SizedBox(height: 8),
-          Row(children: [
-            if (l.etudiantId == null)
-              Expanded(
-                child: DropdownButton<String>(
-                  isExpanded: true,
-                  hint: const Text("Choisir l'étudiant"),
-                  value: _affectes[i],
-                  items: [
-                    for (final e in etudiants)
-                      DropdownMenuItem(
-                          value: e.id, child: Text('${e.nom} ${e.prenom}')),
-                  ],
-                  onChanged: (v) => setState(() {
-                    if (v != null) _affectes[i] = v;
-                  }),
-                ),
-              )
-            else
-              const Spacer(),
-            SegmentedButton<StatutAbsence>(
-              emptySelectionAllowed: true,
-              showSelectedIcon: false,
-              style: SegmentedButton.styleFrom(
-                selectedBackgroundColor: AppColors.primary,
-                selectedForegroundColor: Colors.white,
-              ),
-              segments: const [
-                ButtonSegment(
-                    value: StatutAbsence.present, label: Text('Présent')),
-                ButtonSegment(
-                    value: StatutAbsence.absent, label: Text('Absent')),
-              ],
-              selected: {if (decision != null) decision},
-              onSelectionChanged: (v) => setState(() {
-                if (v.isEmpty) {
-                  _choix.remove(i);
-                } else {
-                  _choix[i] = v.first;
-                }
-              }),
-            ),
-          ]),
+          ),
+          const SizedBox(width: 6),
+          _puce(l.etat.name),
         ]),
-      ),
+        if (l.etudiantId == null)
+          DropdownButton<String>(
+            isExpanded: true,
+            hint: const Text("Choisir l'étudiant"),
+            value: _affectes[i],
+            items: [
+              for (final e in etudiants)
+                DropdownMenuItem(
+                    value: e.id, child: Text('${e.nom} ${e.prenom}')),
+            ],
+            onChanged: (v) => setState(() {
+              if (v != null) _affectes[i] = v;
+            }),
+          ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: C.violet.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(25),
+          ),
+          child: Row(children: [
+            _rond(i, StatutAbsence.present, Icons.check, 'Présent'),
+            const SizedBox(width: 4),
+            _rond(i, StatutAbsence.absent, Icons.close, 'Absent'),
+          ]),
+        ),
+      ]),
     );
   }
 }

@@ -3,13 +3,11 @@ import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
-import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
-import 'package:presentia/core/widgets/status_chip.dart';
 import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/seance.dart';
 import 'package:presentia/models/utilisateur.dart';
-import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/screens/enseignant/seances_screen.dart';
 import 'package:presentia/services/export_service.dart';
@@ -102,9 +100,39 @@ class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
     }
   }
 
-  Widget _ecran(String sousTitre, Widget corps) => Scaffold(
-        appBar: EnseignantAppBar(titre: "Feuille d'appel", sousTitre: sousTitre),
-        body: Largeur(child: corps),
+  Widget _ligne(Utilisateur e, StatutAbsence s) => CarteVerre(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        child: Row(children: [
+          Halo(texte: '${e.prenom[0]}${e.nom[0]}'),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${e.nom} ${e.prenom}',
+                  style: const TextStyle(
+                      color: C.texte, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              switch (s) {
+                StatutAbsence.present => const Puce('Présent'),
+                StatutAbsence.absent => const Puce('Absent', forte: true),
+                StatutAbsence.annulee => const Puce('Annulée'),
+              },
+            ]),
+          ),
+          Switch(
+            value: s != StatutAbsence.absent,
+            activeTrackColor: C.violet,
+            onChanged: (present) => setState(() => _modifs[e.id] =
+                present ? StatutAbsence.present : StatutAbsence.absent),
+          ),
+        ]),
+      );
+
+  Widget _ecran(String sousTitre, Widget corps) => DecorP3(
+        child: Scaffold(
+          appBar: BarreP3(titre: "Feuille d'appel", sousTitre: sousTitre),
+          body: Largeur(child: corps),
+        ),
       );
 
   @override
@@ -158,38 +186,34 @@ class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
             return _ecran(
               '${d.module} – ${d.groupe} – ${formaterDate(d.seance.date)}',
               Column(children: [
-                Card(
-                  margin: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('$nbPresents présents',
-                              style: const TextStyle(
-                                  color: AppColors.present,
-                                  fontWeight: FontWeight.bold)),
-                          Text('$nbAbsents absents',
-                              style: const TextStyle(
-                                  color: AppColors.absent,
-                                  fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      LinearProgressIndicator(
-                        value: d.etudiants.isEmpty
-                            ? 0
-                            : nbPresents / d.etudiants.length,
-                        minHeight: 8,
-                        borderRadius: BorderRadius.circular(8),
-                        color: AppColors.present,
-                        backgroundColor: d.etudiants.isEmpty
-                            ? AppColors.background
-                            : AppColors.absent,
-                      ),
-                    ]),
-                  ),
+                CarteVerre(
+                  child: Column(children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('$nbPresents présents',
+                            style: const TextStyle(
+                                color: C.violet,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold)),
+                        Text('$nbAbsents absents',
+                            style: const TextStyle(
+                                color: C.texte,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    LinearProgressIndicator(
+                      value: d.etudiants.isEmpty
+                          ? 0
+                          : nbPresents / d.etudiants.length,
+                      minHeight: 8,
+                      borderRadius: BorderRadius.circular(8),
+                      color: C.violet,
+                      backgroundColor: const Color(0xFFD3CBF5),
+                    ),
+                  ]),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -220,45 +244,22 @@ class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
                   child: ListView(children: [
                     if (d.etudiants.isEmpty)
                       const EtatVide('Aucun étudiant dans ce groupe'),
-                    for (final e in d.etudiants)
-                      Card(
-                        child: ListTile(
-                          leading:
-                              Pastille(texte: '${e.prenom[0]}${e.nom[0]}'),
-                          title: Text('${e.nom} ${e.prenom}', style: styleTitre),
-                          trailing:
-                              Row(mainAxisSize: MainAxisSize.min, children: [
-                            switch (statut(e.id)) {
-                              StatutAbsence.present =>
-                                const StatusChip(type: StatusType.present),
-                              StatutAbsence.absent =>
-                                const StatusChip(type: StatusType.absent),
-                              StatutAbsence.annulee => const StatusChip(
-                                  type: StatusType.present, label: 'Annulée'),
-                            },
-                            const SizedBox(width: 8),
-                            Switch(
-                              value: statut(e.id) != StatutAbsence.absent,
-                              activeTrackColor: AppColors.present,
-                              onChanged: (present) => setState(() =>
-                                  _modifs[e.id] = present
-                                      ? StatutAbsence.present
-                                      : StatutAbsence.absent),
-                            ),
-                          ]),
-                        ),
+                    for (var i = 0; i < d.etudiants.length; i++)
+                      Entree(
+                        rang: i,
+                        child: _ligne(d.etudiants[i], statut(d.etudiants[i].id)),
                       ),
                   ]),
                 ),
                 Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
                   child: Column(children: [
                     Row(children: [
                       Expanded(
                         child: CustomButton(
                           label: 'Vocal',
                           icon: Icons.mic,
-                          color: AppColors.accent,
+                          outlined: true,
                           onPressed: () => Navigator.pushNamed(
                               context, AppRoutes.appelVocal,
                               arguments: d.seance.id),
@@ -269,18 +270,20 @@ class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
                         child: CustomButton(
                           label: 'Visages',
                           icon: Icons.face,
-                          color: AppColors.accent,
+                          outlined: true,
                           onPressed: () => Navigator.pushNamed(
                               context, AppRoutes.appelVisage,
                               arguments: d.seance.id),
                         ),
                       ),
                     ]),
-                    const SizedBox(height: 12),
-                    CustomButton(
-                      label: 'Enregistrer',
-                      isLoading: _enregistrement,
-                      onPressed: () => _enregistrer(d, enregistres),
+                    const SizedBox(height: 10),
+                    Reflet(
+                      child: CustomButton(
+                        label: 'Enregistrer',
+                        isLoading: _enregistrement,
+                        onPressed: () => _enregistrer(d, enregistres),
+                      ),
                     ),
                   ]),
                 ),
