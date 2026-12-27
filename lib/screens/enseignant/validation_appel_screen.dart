@@ -65,6 +65,29 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
     return _choix[i] ?? (propose is StatutAbsence ? propose : null);
   }
 
+  // Étudiants non cités : absents en un clic, corrigeables avant de valider.
+  void _marquerAutresAbsents() {
+    final lignes = _args!.lignes;
+    if (List.generate(lignes.length, _idDe).contains(null)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text("Choisissez d'abord l'étudiant des lignes non identifiées.")));
+      return;
+    }
+    final decides = <String, StatutAbsence>{};
+    for (var i = 0; i < lignes.length; i++) {
+      final d = _decision(i);
+      if (d != null) decides[_idDe(i)!] = d;
+    }
+    setState(() {
+      for (var i = 0; i < lignes.length; i++) {
+        // Une ligne « à vérifier » reste à la main de l'enseignant.
+        if (_decision(i) == null && lignes[i].etat.name != 'aVerifier') {
+          _choix[i] = decides[_idDe(i)] ?? StatutAbsence.absent;
+        }
+      }
+    });
+  }
+
   Future<void> _valider() async {
     final args = _args!;
     final statuts = <String, StatutAbsence>{};
@@ -165,6 +188,10 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
                   for (var i = 0; i < args.lignes.length; i++)
                     _ligne(i, noms, etudiants),
                 ]),
+              ),
+              TextButton(
+                onPressed: _envoi ? null : _marquerAutresAbsents,
+                child: const Text('Marquer les autres absents'),
               ),
               Padding(
                 padding: const EdgeInsets.all(16),
