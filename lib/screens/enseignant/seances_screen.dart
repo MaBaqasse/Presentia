@@ -6,21 +6,14 @@ import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
-import 'package:presentia/data/mock_data.dart';
 import 'package:presentia/models/seance.dart';
 import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/services/auth_service.dart';
 import 'package:presentia/services/seance_service.dart';
 
-// Outils encore utilisés par la feuille d'appel et les réclamations
-// (MockData), jusqu'à leur branchement sur Firestore.
 String formaterDate(DateTime d) => '${'${d.day}'.padLeft(2, '0')}/'
     '${'${d.month}'.padLeft(2, '0')}/${d.year}';
-String nomModule(String id) =>
-    MockData.modules.firstWhere((m) => m.id == id).nom;
-String nomGroupe(String id) =>
-    MockData.groupes.firstWhere((g) => g.id == id).nom;
 
 class SeancesScreen extends StatefulWidget {
   const SeancesScreen({super.key});
