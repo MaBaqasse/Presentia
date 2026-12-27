@@ -29,11 +29,11 @@ Sur `main` :
 - appel par visages : analyse d'une vidéo par le serveur, puis validation par l'enseignant ;
 - espace étudiant : absences et réclamations, enregistrées dans Firestore ;
 - serveur FastAPI : comptes et appel par visages.
+- appel vocal : transcription par le serveur, puis validation par l'enseignant ;
+- notifications : bannière dans l'application et notification sur le téléphone (Cloud Messaging).
 
 Encore à terminer :
 
-- appel vocal ;
-- notifications : la bannière dans l'application est à vérifier, la notification sur le téléphone (Cloud Messaging) n'est pas encore faite ;
 - réglage des seuils de reconnaissance.
 
 ## Technologies
@@ -353,8 +353,7 @@ Les modèles (`backend/models/`), les photos de test et les clés Firebase ne so
 ## Règles de sécurité Firestore
 
 Elles sont dans `firestore.rules`. Seul P1 les modifie. Rôles : un étudiant ne lit que ses absences et
-ses réclamations ; un enseignant ne lit et n'écrit que ses séances ; `visages`, `appelsVocaux`,
-`appelsVisages` et `notifications` ne sont accessibles qu'au serveur.
+ses réclamations ; un enseignant ne lit et n'écrit que ses séances ; `visages`, `appelsVocaux` et `appelsVisages` ne sont accessibles qu'au serveur. Dans `notifications`, l'enseignant écrit celles de ses séances, et l'étudiant lit les siennes et les marque comme lues.
 
 Conséquence : les requêtes Firestore doivent filtrer (`where('enseignantId', isEqualTo: uid)`,
 `where('etudiantId', isEqualTo: uid)`, etc.). Un `get()` de toute la collection est refusé.
