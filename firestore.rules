@@ -103,6 +103,21 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- Notifications ----------
+    // L'enseignant écrit la notification de SA séance ; l'étudiant lit les
+    // siennes et les marque comme lues ; le serveur (firebase-admin) ignore
+    // ces règles pour l'envoi sur le téléphone.
+    match /notifications/{id} {
+      allow read: if estEtudiant() && resource.data.etudiantId == request.auth.uid;
+      allow update: if estEtudiant()
+        && resource.data.etudiantId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lue']);
+      allow create: if enseigneSeance(request.resource.data.seanceId);
+      allow update: if enseigneSeance(resource.data.seanceId)
+        && request.resource.data.seanceId == resource.data.seanceId;
+      allow delete: if false;
+    }
+
     // ---------- Réservé au serveur (firebase-admin ignore ces règles) ----------
     match /visages/{id} {
       allow read, write: if false;
@@ -111,9 +126,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /appelsVisages/{id} {
-      allow read, write: if false;
-    }
-    match /notifications/{id} {
       allow read, write: if false;
     }
 
