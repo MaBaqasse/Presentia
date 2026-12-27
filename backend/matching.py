@@ -19,7 +19,7 @@ SEUIL_ASSOCIATION = 80  # en dessous : aucun étudiant proposé
 SEUIL_RECONNU = 90  # à partir de là (et statut entendu) : « reconnu »
 ECART_AMBIGU = 5  # deux étudiants à moins de 5 points : « à vérifier »
 
-MOTS_PRESENT = {"present", "presente", "presents", "presentes"}
+MOTS_PRESENT = {"preson", "present", "presente", "presents", "presentes"}
 MOTS_ABSENT = {"absent", "absente", "absents", "absentes"}
 
 
