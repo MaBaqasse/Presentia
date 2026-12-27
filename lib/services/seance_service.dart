@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:presentia/core/api/api_client.dart';
 import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/affectation.dart';
 import 'package:presentia/models/reclamation.dart';
@@ -300,7 +303,18 @@ class SeanceService {
         'date': DateTime.now().toIso8601String(),
         'lue': false,
       });
+      // Sans attendre : un serveur éteint ne doit pas bloquer l'enseignant.
+      unawaited(_envoyerSurTelephone(id));
     } catch (_) {}
+  }
+
+  /// Demande au serveur d'envoyer la notification sur le téléphone (FCM).
+  static Future<void> _envoyerSurTelephone(String id) async {
+    try {
+      await ApiClient.instance.post('/notifications/envoyer',
+          champs: {'notificationId': id},
+          delai: const Duration(seconds: 10));
+    } catch (_) {} // la bannière reste disponible dans l'application
   }
 
   static Future<void> _notifierAbsents(List<Absence> absents) async {

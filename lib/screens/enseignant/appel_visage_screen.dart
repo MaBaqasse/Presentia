@@ -8,10 +8,12 @@ import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/models/absence.dart';
+import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/screens/enseignant/validation_appel_screen.dart';
 import 'package:presentia/services/appel_visage_service.dart';
+import 'package:presentia/services/seance_service.dart';
 
 class AppelVisageScreen extends StatefulWidget {
   const AppelVisageScreen({super.key});
@@ -23,6 +25,31 @@ class _AppelVisageScreenState extends State<AppelVisageScreen> {
   XFile? _video;
   bool _analyse = false;
   String? _erreur;
+  Future<List<Utilisateur>>? _groupe;
+
+  Future<List<Utilisateur>> _chargerGroupe(String seanceId) async {
+    final s = await SeanceService.seance(seanceId);
+    return s == null
+        ? <Utilisateur>[]
+        : SeanceService.etudiantsDuGroupe(s.groupeId);
+  }
+
+  Widget _compteurPhotos() => FutureBuilder<List<Utilisateur>>(
+        future: _groupe,
+        builder: (context, snap) {
+          final liste = snap.data;
+          if (liste == null) return const SizedBox.shrink();
+          final avec = liste.where((e) => e.visageEnregistre).length;
+          return Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              '$avec étudiants avec photo · ${liste.length - avec} sans photo',
+              textAlign: TextAlign.center,
+              style: styleTitre,
+            ),
+          );
+        },
+      );
 
   Future<void> _choisir(ImageSource source) async {
     final f = await ImagePicker()
@@ -81,6 +108,7 @@ class _AppelVisageScreenState extends State<AppelVisageScreen> {
   @override
   Widget build(BuildContext context) {
     final seanceId = AppRoutes.lireArgument<String>(context);
+    _groupe ??= _chargerGroupe(seanceId);
     return Scaffold(
       appBar: const EnseignantAppBar(
           titre: 'Appel par visages', sousTitre: 'Filmez la classe'),
@@ -93,6 +121,7 @@ class _AppelVisageScreenState extends State<AppelVisageScreen> {
             'lentement les rangs, à 1,5 ou 2 mètres.',
             style: styleTitre,
           ),
+          _compteurPhotos(),
           const SizedBox(height: 16),
           Card(
             margin: EdgeInsets.zero,

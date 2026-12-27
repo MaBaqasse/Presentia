@@ -26,6 +26,32 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
   Stream<List<Absence>>? _absences;
   Stream<List<Reclamation>>? _reclamations;
   Stream<List<NotificationApp>>? _notifications;
+  String _filtre = ''; // '' = tous les modules
+  final Map<String, String> _moduleDe = {}; // id de séance -> module
+  final Set<String> _demandes = {};
+
+  void _chargerModule(String seanceId) {
+    if (!_demandes.add(seanceId)) return;
+    SeanceService.contexteSeance(seanceId).then<void>((c) {
+      if (mounted) setState(() => _moduleDe[seanceId] = c.module);
+    }).catchError((_) {
+      _demandes.remove(seanceId);
+    });
+  }
+
+  Widget _choixModule(List<String> modules) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: DropdownButton<String>(
+          isExpanded: true,
+          value: modules.contains(_filtre) ? _filtre : '',
+          items: [
+            const DropdownMenuItem(value: '', child: Text('Module : tous')),
+            for (final m in modules)
+              DropdownMenuItem(value: m, child: Text('Module : $m')),
+          ],
+          onChanged: (v) => setState(() => _filtre = v ?? ''),
+        ),
+      );
 
   @override
   void didChangeDependencies() {
@@ -93,12 +119,27 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
                 final liste = a.data!
                     .where((x) => x.statut != StatutAbsence.present)
                     .toList();
+                for (final x in liste) {
+                  _chargerModule(x.seanceId);
+                }
+                final modules = {
+                  for (final x in liste)
+                    if ((_moduleDe[x.seanceId] ?? '').isNotEmpty)
+                      _moduleDe[x.seanceId]!
+                }.toList()
+                  ..sort();
+                final filtre = modules.contains(_filtre) ? _filtre : '';
+                final visibles = liste
+                    .where((x) =>
+                        filtre.isEmpty || _moduleDe[x.seanceId] == filtre)
+                    .toList();
                 return ListView(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   children: [
                     _bandeau(),
+                    if (modules.isNotEmpty) _choixModule(modules),
                     if (liste.isEmpty) const EtatVide('Aucune absence'),
-                    for (final x in liste)
+                    for (final x in visibles)
                       _CarteAbsence(
                           key: ValueKey(x.id), absence: x, reclamation: recl[x.id]),
                   ],
