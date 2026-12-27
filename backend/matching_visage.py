@@ -13,7 +13,7 @@ from reponse_visage import construire_reponse, ligne
 
 # Ressemblance minimale (similarité cosinus) pour qu'un visage soit associé
 # à un étudiant sur une image. Valeur de départ conseillée par OpenCV pour SFace.
-SEUIL_ASSOCIATION = 0.36
+SEUIL_ASSOCIATION = 0.40
 
 # Ressemblance "forte". Doit rester >= SEUIL_DOUBLON de comptes.py (0.5).
 SEUIL_RECONNU = 0.5
