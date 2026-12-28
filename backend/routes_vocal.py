@@ -53,7 +53,8 @@ def appel_vocal(
         return _erreur(413, "audio_trop_lourd", "L'enregistrement est trop long : refaites l'appel en plusieurs fois.")
 
     try:
-        texte = transcrire(octets)
+        noms = [f"{e.get('prenom', '')} {e.get('nom', '')}".strip() for e in etudiants]
+        texte = transcrire(octets, [n for n in noms if n])
     except AudioInvalide as erreur:
         return _erreur(422, "audio_invalide", str(erreur))
     except Exception:  # modèle absent, mémoire insuffisante...

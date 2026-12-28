@@ -18,6 +18,9 @@ import numpy as np
 MODELE = os.environ.get("PRESENTIA_WHISPER_MODELE", "openai/whisper-base")
 FREQUENCE = 16000  # Hz, imposé par Whisper
 DUREE_MAX = 180  # secondes
+JETONS_MAX = 200  # taille du contexte (noms du groupe)
+# phrases que Whisper invente quand l'enregistrement ne contient pas de parole
+PHRASES_INVENTEES = ("amara.org", "sous-titres réalisés", "sous-titrage")
 
 _pipeline = None
 _verrou = threading.Lock()  # un seul calcul à la fois sur le processeur
@@ -67,13 +70,38 @@ def _charger():
     return _pipeline
 
 
-def transcrire(octets_wav: bytes) -> str:
+def preparer_contexte(tokenizer, noms: list[str]):
+    """Liste des noms du groupe, donnée à Whisper pour l'orienter vers eux.
+
+    Renvoie (texte, jetons). Whisper n'accepte qu'un contexte court : si le
+    groupe est grand, seuls les derniers noms sont gardés.
+    """
+    # les mots de statut sont cités une fois chacun, à la fin (la partie toujours
+    # gardée), sans les rattacher à un étudiant pour ne pas orienter la réponse
+    texte = "Étudiants : " + ", ".join(noms) + ". Chaque nom est suivi du mot présent ou absent."
+    jetons = tokenizer.get_prompt_ids(texte, return_tensors="pt")
+    if len(jetons) > JETONS_MAX:  # on garde le premier jeton (marque de contexte)
+        jetons = jetons[[0, *range(len(jetons) - JETONS_MAX + 1, len(jetons))]]
+    return texte, jetons
+
+
+def transcrire(octets_wav: bytes, noms: list[str] | None = None) -> str:
     """Renvoie le texte dit en français."""
     audio = lire_wav(octets_wav)
     with _verrou:
-        sortie = _charger()(
+        whisper = _charger()
+        options = {"language": "french", "task": "transcribe"}
+        contexte = ""
+        if noms:
+            contexte, options["prompt_ids"] = preparer_contexte(whisper.tokenizer, noms)
+        sortie = whisper(
             {"raw": audio, "sampling_rate": FREQUENCE},
             chunk_length_s=30,
-            generate_kwargs={"language": "french", "task": "transcribe"},
+            generate_kwargs=options,
         )
-    return str(sortie["text"]).strip()
+    texte = str(sortie["text"]).strip()
+    if contexte:  # selon la version de Transformers, il peut être recopié en tête
+        texte = texte.removeprefix(contexte).strip()
+    if any(phrase in texte.lower() for phrase in PHRASES_INVENTEES):
+        raise AudioInvalide("Aucune voix détectée : refaites l'enregistrement.")
+    return texte
