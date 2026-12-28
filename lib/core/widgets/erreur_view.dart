@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:presentia/core/errors/message_erreur.dart';
-import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/design.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 
 /// Erreur lisible, avec un bouton « Réessayer » facultatif.
@@ -20,7 +20,16 @@ class ErreurView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline, size: 56, color: AppColors.absent),
+            Secousse(
+              child: Container(
+                width: 92,
+                height: 92,
+                decoration: BoxDecoration(
+                    color: C.erreurFond, shape: BoxShape.circle),
+                child: Icon(Icons.error_outline,
+                    size: 44, color: C.erreur),
+              ),
+            ),
             const SizedBox(height: 12),
             Text(messageErreur(erreur), textAlign: TextAlign.center),
             if (onRetry != null) ...[

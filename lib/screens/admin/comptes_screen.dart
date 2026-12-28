@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
-import 'package:presentia/core/theme/app_theme.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
+import 'package:presentia/core/widgets/design.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/widgets/status_chip.dart';
 import 'package:presentia/core/widgets/vide_view.dart';
@@ -33,6 +33,9 @@ class _ComptesScreenState extends State<ComptesScreen> {
 
   Role _onglet = Role.etudiant;
   String _recherche = '';
+
+  /// Compte dont la carte est dépliée.
+  String? _ouvert;
 
   @override
   void initState() {
@@ -191,10 +194,12 @@ class _ComptesScreenState extends State<ComptesScreen> {
         showBackButton: false,
         showLogout: true,
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _creer,
-        icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('Nouveau compte'),
+      floatingActionButton: Flottant(
+        child: FloatingActionButton.extended(
+          onPressed: _creer,
+          icon: const Icon(Icons.person_add_alt_1),
+          label: const Text('Nouveau compte'),
+        ),
       ),
       body: SafeArea(
         child: StreamBuilder<List<Utilisateur>>(
@@ -226,244 +231,255 @@ class _ComptesScreenState extends State<ComptesScreen> {
         : 'Aucun enseignant pour le moment.\nAppuyez sur « Nouveau compte ».';
   }
 
+  /// Grande tuile qui sert aussi à choisir la liste affichée.
+  Widget _tuileRole(Role role, String titre, IconData icone, int nombre,
+      String detail) {
+    final choisie = _onglet == role;
+    final texte = choisie ? Colors.white : C.violetFonce;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: choisie,
+        child: GestureDetector(
+          onTap: () => setState(() {
+            _onglet = role;
+            _ouvert = null;
+          }),
+          child: AnimatedScale(
+            scale: choisie ? 1 : 0.94,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOutBack,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 350),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                gradient: choisie
+                    ? degradeBouton
+                    : LinearGradient(colors: [C.carte, C.carte]),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: ombreCarte,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Icon(icone, color: texte, size: 22),
+                    const Spacer(),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: nombre.toDouble()),
+                      duration: const Duration(milliseconds: 800),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, v, _) => Text('${v.round()}',
+                          style: TextStyle(
+                              color: texte,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800)),
+                    ),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(titre,
+                      style: TextStyle(
+                          color: texte,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800)),
+                  Text(detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: choisie ? const Color(0xCCFFFFFF) : C.doux,
+                          fontSize: 11)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _contenu(List<Utilisateur> comptes) {
     final liste = _affiches(comptes);
+    final visages = comptes
+        .where((u) => u.role == Role.etudiant && u.visageEnregistre)
+        .length;
+    final actifs =
+        comptes.where((u) => u.role == Role.enseignant && u.actif).length;
 
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          child: TextField(
-            onChanged: (v) => setState(() => _recherche = v),
-            decoration: const InputDecoration(
-              hintText: 'Rechercher un nom ou un e-mail',
-              prefixIcon: Icon(Icons.search),
-            ),
+          child: Entree(
+            child: Row(children: [
+              _tuileRole(
+                  Role.etudiant,
+                  'Étudiants',
+                  Icons.school_outlined,
+                  _nombre(comptes, Role.etudiant),
+                  '$visages avec photo'),
+              const SizedBox(width: 10),
+              _tuileRole(
+                  Role.enseignant,
+                  'Enseignants',
+                  Icons.co_present_outlined,
+                  _nombre(comptes, Role.enseignant),
+                  '$actifs actifs'),
+            ]),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(AppTheme.radius),
-            ),
-            child: Row(
-              children: [
-                _onglet_(Role.etudiant, 'Étudiants', comptes),
-                _onglet_(Role.enseignant, 'Enseignants', comptes),
-              ],
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: Entree(
+            rang: 1,
+            child: TextField(
+              onChanged: (v) => setState(() => _recherche = v),
+              decoration: const InputDecoration(
+                hintText: 'Rechercher un nom ou un e-mail',
+                prefixIcon: Icon(Icons.search),
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 8),
         Expanded(
           child: liste.isEmpty
               ? VideView(message: _messageVide())
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                   itemCount: liste.length,
-                  itemBuilder: (context, i) => _carte(liste[i]),
+                  itemBuilder: (context, i) => Entree(
+                    key: ValueKey(liste[i].id),
+                    rang: i,
+                    child: _carte(liste[i]),
+                  ),
                 ),
         ),
       ],
     );
   }
 
-  Widget _onglet_(Role role, String label, List<Utilisateur> comptes) {
-    final actif = _onglet == role;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _onglet = role),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: actif ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppTheme.radius - 4),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            '$label (${_nombre(comptes, role)})',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: actif ? Colors.white : AppColors.primaryDark,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  PopupMenuItem<String> _itemMenu({
-    required String value,
-    required IconData icone,
-    required String texte,
-    required Color couleur,
-  }) {
-    return PopupMenuItem<String>(
-      value: value,
-      height: 48,
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: couleur.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icone, size: 18, color: couleur),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            texte,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: couleur == AppColors.primary
-                  ? AppColors.primaryDark
-                  : couleur,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _menuActions(Utilisateur u) {
-    return PopupMenuButton<String>(
-      tooltip: 'Actions',
-      position: PopupMenuPosition.under,
-      offset: const Offset(0, 4),
-      color: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      elevation: 4,
-      shadowColor: Colors.black26,
-      constraints: const BoxConstraints(minWidth: 190),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radius),
-      ),
-      icon: const Icon(Icons.more_vert, color: AppColors.neutral),
-      onSelected: (v) {
-        if (v == 'modifier') _modifier(u);
-        if (v == 'reinit') _reinitialiser(u);
-        if (v == 'actif') _basculerActif(u);
-      },
-      itemBuilder: (_) => [
-        _itemMenu(
-          value: 'modifier',
-          icone: Icons.edit_outlined,
-          texte: 'Modifier',
-          couleur: AppColors.primary,
-        ),
-        const PopupMenuDivider(height: 1),
-        _itemMenu(
-          value: 'reinit',
-          icone: Icons.lock_reset,
-          texte: 'Réinitialiser le mot de passe',
-          couleur: AppColors.primary,
-        ),
-        const PopupMenuDivider(height: 1),
-        _itemMenu(
-          value: 'actif',
-          icone: u.actif ? Icons.block : Icons.check_circle_outline,
-          texte: u.actif ? 'Désactiver' : 'Réactiver',
-          couleur: u.actif ? AppColors.absent : AppColors.present,
-        ),
-      ],
-    );
-  }
-
-  Widget _pastilleVisage(Utilisateur u) {
-    final ok = u.visageEnregistre;
-    final couleur = ok ? AppColors.present : AppColors.neutral;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: couleur.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(ok ? Icons.face : Icons.no_photography_outlined,
-              size: 14, color: couleur),
-          const SizedBox(width: 4),
-          Text(
-            ok ? 'Visage' : 'Sans photo',
-            style: TextStyle(
-                fontSize: 12, fontWeight: FontWeight.w600, color: couleur),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _carte(Utilisateur u) {
-    final couleur = u.actif ? AppColors.primary : AppColors.neutral;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-        child: Row(
-          children: [
-            AvatarCompte(
-              utilisateur: u,
-              initiales: _initiales(u),
-              couleur: couleur,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    u.nomComplet,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color:
-                          u.actif ? AppColors.primaryDark : AppColors.neutral,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    u.email,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        const TextStyle(fontSize: 13, color: AppColors.neutral),
-                  ),
-                  if (u.role == Role.etudiant && u.groupeId != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        'Groupe ${_nomGroupe(u.groupeId)}',
-                        style: const TextStyle(
-                            fontSize: 12, color: AppColors.neutral),
-                      ),
-                    ),
-                  if (u.role == Role.etudiant)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: _pastilleVisage(u),
-                    ),
-                  if (!u.actif)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 6),
-                      child: StatusChip(
-                          type: StatusType.neutral, label: 'Désactivé'),
-                    ),
-                ],
+  Widget _action(IconData icone, String texte, Color couleur,
+          VoidCallback onTap) =>
+      Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: couleur.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icone, size: 20, color: couleur),
               ),
-            ),
-            _menuActions(u),
-          ],
+              const SizedBox(height: 4),
+              Text(texte,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: couleur,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800)),
+            ]),
+          ),
+        ),
+      );
+
+  /// Carte courte ; on la touche pour voir le détail et les actions.
+  Widget _carte(Utilisateur u) {
+    final ouverte = _ouvert == u.id;
+    final couleur = u.actif ? AppColors.primary : AppColors.neutral;
+    final detail = u.role == Role.etudiant && u.groupeId != null
+        ? 'Groupe ${_nomGroupe(u.groupeId)}'
+        : u.email;
+
+    return CarteVerre(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        onTap: () => setState(() => _ouvert = ouverte ? null : u.id),
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(children: [
+              Row(children: [
+                AvatarCompte(
+                  utilisateur: u,
+                  initiales: _initiales(u),
+                  couleur: couleur,
+                  radius: 21,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        u.nomComplet,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: u.actif ? C.texte : C.doux,
+                        ),
+                      ),
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: C.doux),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!u.actif)
+                  const StatusChip(
+                      type: StatusType.neutral, label: 'Désactivé'),
+                AnimatedRotation(
+                  turns: ouverte ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 300),
+                  child: Icon(Icons.expand_more, color: C.violetFonce),
+                ),
+              ]),
+              if (ouverte) ...[
+                const SizedBox(height: 10),
+                Text(u.email,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: C.doux)),
+                if (u.role == Role.etudiant) ...[
+                  const SizedBox(height: 6),
+                  Puce(
+                    u.visageEnregistre ? 'Visage enregistré' : 'Sans photo',
+                    icone: u.visageEnregistre
+                        ? Icons.face
+                        : Icons.no_photography_outlined,
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _action(Icons.edit_outlined, 'Modifier',
+                          C.violetFonce, () => _modifier(u)),
+                      _action(Icons.lock_reset, 'Mot de passe',
+                          C.violetFonce, () => _reinitialiser(u)),
+                      _action(
+                          u.actif
+                              ? Icons.block
+                              : Icons.check_circle_outline,
+                          u.actif ? 'Désactiver' : 'Réactiver',
+                          u.actif ? AppColors.absent : AppColors.present,
+                          () => _basculerActif(u)),
+                    ]),
+              ],
+            ]),
+          ),
         ),
       ),
     );

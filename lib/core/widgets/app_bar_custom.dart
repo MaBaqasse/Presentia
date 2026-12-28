@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/widgets/design.dart';
 import 'package:presentia/core/widgets/logout_button.dart';
 
-/// Barre de titre bleue commune à tous les écrans.
+/// En-tête violet commun à tous les écrans.
 /// Exemple : appBar: const AppBarCustom(title: 'Mes séances')
 /// Options :
 /// - actions : boutons à droite de la barre ;
@@ -32,15 +33,15 @@ class AppBarCustom extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Size get preferredSize =>
-      Size.fromHeight(kToolbarHeight + (bottom?.preferredSize.height ?? 0));
+      Size.fromHeight(EnTete.hauteur + (bottom?.preferredSize.height ?? 0));
 
   @override
   Widget build(BuildContext context) {
-    return AppBar(
-      title: Text(title),
+    return EnTete(
+      titre: title,
       actions: [...?actions, if (showLogout) const LogoutButton()],
-      automaticallyImplyLeading: showBackButton,
-      bottom: bottom,
+      retour: showBackButton,
+      bas: bottom,
     );
   }
 }

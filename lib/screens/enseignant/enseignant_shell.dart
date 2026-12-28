@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:presentia/core/routes/app_routes.dart';
+import 'package:presentia/core/widgets/carte_compte.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 
 /// Espace enseignant : barre du bas et un navigateur par onglet.
 class EnseignantShell extends StatefulWidget {
@@ -45,21 +47,21 @@ class _EnseignantShellState extends State<EnseignantShell> {
               onGenerateRoute: _route,
             ),
         ]),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) {
-            if (i == _index) {
+        bottomNavigationBar: BarreNav(
+          index: _index,
+          onChanged: (i) {
+            if (i == 2) {
+              montrerCompte(context);
+            } else if (i == _index) {
               _cles[i].currentState?.popUntil((r) => r.isFirst);
             } else {
               setState(() => _index = i);
             }
           },
-          destinations: const [
-            NavigationDestination(
-                icon: Icon(Icons.event_note), label: 'Mes séances'),
-            NavigationDestination(
-                icon: Icon(Icons.mark_email_unread_outlined),
-                label: 'Réclamations'),
+          onglets: const [
+            Onglet(Icons.home_outlined, 'Mes séances'),
+            Onglet(Icons.mail_outline, 'Réclamations'),
+            Onglet(Icons.person_outline, 'Mon compte'),
           ],
         ),
       ),

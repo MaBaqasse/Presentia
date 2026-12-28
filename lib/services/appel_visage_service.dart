@@ -7,10 +7,9 @@ import 'package:presentia/models/ligne_appel_vocal.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/services/seance_service.dart';
 
-/// Délai d'attente de l'analyse : 2 x le temps mesuré, au moins 60 s.
-/// Mesure actuelle : moins d'une seconde pour 12 visages (vidéo de test).
-/// À ajuster avec une vraie vidéo de 15 s sur l'ordinateur de la démonstration.
-const Duration delaiAnalyse = Duration(seconds: 60);
+/// Délai d'attente de l'analyse (envoi de la vidéo compris).
+/// Une vraie vidéo de téléphone est lourde : 60 s ne suffisaient pas.
+const Duration delaiAnalyse = Duration(seconds: 180);
 
 class ResultatAppelVisage {
   final List<LigneAppelVocal> lignes;

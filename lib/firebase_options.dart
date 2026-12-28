@@ -17,10 +17,7 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      throw UnsupportedError(
-        'DefaultFirebaseOptions have not been configured for web - '
-        'you can reconfigure this by running the FlutterFire CLI again.',
-      );
+      return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
@@ -57,6 +54,14 @@ class DefaultFirebaseOptions {
     appId: '1:1073318413914:android:9fc6a9cf00c9f615f87a63',
     messagingSenderId: '1073318413914',
     projectId: 'presentia-92858',
+    storageBucket: 'presentia-92858.firebasestorage.app',
+  );
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyBpMWWxTX9iSzu4MjRLHbvsJ7iu1Is3YCI',
+    appId: '1:1073318413914:web:9ad820520729b515f87a63',
+    messagingSenderId: '1073318413914',
+    projectId: 'presentia-92858',
+    authDomain: 'presentia-92858.firebaseapp.com',
     storageBucket: 'presentia-92858.firebasestorage.app',
   );
 }

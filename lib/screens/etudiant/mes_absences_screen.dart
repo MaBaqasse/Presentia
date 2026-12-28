@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:presentia/core/widgets/carte_compte.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
-import 'package:presentia/core/theme/app_colors.dart';
-import 'package:presentia/core/widgets/app_bar_custom.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
-import 'package:presentia/core/widgets/status_chip.dart';
 import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/reclamation.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
@@ -16,6 +15,7 @@ import 'package:presentia/services/seance_service.dart';
 String _jour(DateTime d) => '${'${d.day}'.padLeft(2, '0')}/'
     '${'${d.month}'.padLeft(2, '0')}/${d.year}';
 
+/// Espace étudiant : absences, notifications et compte (barre du bas).
 class MesAbsencesScreen extends StatefulWidget {
   const MesAbsencesScreen({super.key});
   @override
@@ -26,6 +26,7 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
   Stream<List<Absence>>? _absences;
   Stream<List<Reclamation>>? _reclamations;
   Stream<List<NotificationApp>>? _notifications;
+  int _onglet = 0; // 0 = absences, 1 = notifications
   String _filtre = ''; // '' = tous les modules
   final Map<String, String> _moduleDe = {}; // id de séance -> module
   final Set<String> _demandes = {};
@@ -39,19 +40,33 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
     });
   }
 
-  Widget _choixModule(List<String> modules) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: DropdownButton<String>(
-          isExpanded: true,
-          value: modules.contains(_filtre) ? _filtre : '',
-          items: [
-            const DropdownMenuItem(value: '', child: Text('Module : tous')),
-            for (final m in modules)
-              DropdownMenuItem(value: m, child: Text('Module : $m')),
-          ],
-          onChanged: (v) => setState(() => _filtre = v ?? ''),
-        ),
-      );
+  Widget _puceModule(String valeur, String label, String filtre) {
+    final choisi = filtre == valeur;
+    return ChoiceChip(
+      label: Text(label),
+      selected: choisi,
+      showCheckmark: false,
+      selectedColor: C.violet,
+      backgroundColor: C.carte,
+      side: BorderSide(color: C.trait),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      labelStyle: TextStyle(
+          color: choisi ? Colors.white : C.texte,
+          fontWeight: FontWeight.bold),
+      onSelected: (_) => setState(() => _filtre = valeur),
+    );
+  }
+
+  Widget _choixModule(List<String> modules) {
+    final filtre = modules.contains(_filtre) ? _filtre : '';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+      child: Wrap(spacing: 8, children: [
+        _puceModule('', 'Tous', filtre),
+        for (final m in modules) _puceModule(m, m, filtre),
+      ]),
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -68,93 +83,199 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
 
   void _recharger() => setState(_ecouter);
 
-  Widget _bandeau() => StreamBuilder<List<NotificationApp>>(
+  @override
+  Widget build(BuildContext context) {
+    final prenom =
+        context.read<AuthService>().utilisateur?.prenom.trim() ?? '';
+    final heure = DateTime.now().hour;
+    final salut = heure >= 5 && heure < 18 ? 'Bonjour' : 'Bonsoir';
+
+    return PopScope(
+      canPop: _onglet == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _onglet = 0);
+      },
+      child: StreamBuilder<List<NotificationApp>>(
+        key: ObjectKey(_notifications),
         stream: _notifications,
         builder: (context, snap) {
-          final nonLues = (snap.data ?? []).where((n) => !n.lue).toList();
-          if (nonLues.isEmpty) return const SizedBox.shrink();
-          final n = nonLues.first;
-          return Card(
-            color: AppColors.primary.withValues(alpha: 0.1),
-            child: ListTile(
-              leading:
-                  const Icon(Icons.notifications_active, color: AppColors.primary),
-              title: Text(n.message),
-              subtitle: nonLues.length > 1
-                  ? Text('+ ${nonLues.length - 1} autre(s) notification(s)')
-                  : null,
-              trailing: IconButton(
-                tooltip: 'Marquer comme lue',
-                icon: const Icon(Icons.close),
-                onPressed: () => SeanceService.marquerNotificationLue(n.id),
+          final notifications = snap.data ?? const <NotificationApp>[];
+          final nonLues = notifications.where((n) => !n.lue).length;
+          return DecorP3(
+            child: Scaffold(
+              appBar: EnTete(
+                titre: _onglet == 0
+                    ? (prenom.isEmpty ? salut : '$salut, $prenom')
+                    : 'Notifications',
+                sousTitre: nonLues == 0
+                    ? 'Tout est à jour'
+                    : '$nonLues notification${nonLues > 1 ? 's' : ''} '
+                        'non lue${nonLues > 1 ? 's' : ''}',
+                avant: _onglet == 0 ? const Coucou() : null,
+                retour: false,
+              ),
+              body: IndexedStack(index: _onglet, children: [
+                Largeur(child: _pageAbsences()),
+                Largeur(child: _pageNotifications(snap, notifications)),
+              ]),
+              bottomNavigationBar: BarreNav(
+                index: _onglet,
+                onChanged: (i) {
+                  if (i == 2) {
+                    montrerCompte(context);
+                  } else {
+                    setState(() => _onglet = i);
+                  }
+                },
+                onglets: [
+                  const Onglet(Icons.home_outlined, 'Mes absences'),
+                  Onglet(Icons.notifications_none, 'Notifications',
+                      badge: nonLues),
+                  const Onglet(Icons.person_outline, 'Mon compte'),
+                ],
               ),
             ),
           );
         },
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: const AppBarCustom(
-          title: 'Mes absences', showBackButton: false, showLogout: true),
-      body: Largeur(
-        child: StreamBuilder<List<Absence>>(
-          key: ObjectKey(_absences),
-          stream: _absences,
-          builder: (context, a) {
-            if (a.hasError) {
-              return ErreurView(erreur: a.error!, onRetry: _recharger);
-            }
-            if (!a.hasData) {
-              return const ChargementView();
-            }
-            return StreamBuilder<List<Reclamation>>(
-              stream: _reclamations,
-              builder: (context, r) {
-                if (r.hasError) {
-                  return ErreurView(erreur: r.error!, onRetry: _recharger);
-                }
-                final recl = {for (final x in r.data ?? <Reclamation>[]) x.id: x};
-                final liste = a.data!
-                    .where((x) => x.statut != StatutAbsence.present)
-                    .toList();
-                for (final x in liste) {
-                  _chargerModule(x.seanceId);
-                }
-                final modules = {
-                  for (final x in liste)
-                    if ((_moduleDe[x.seanceId] ?? '').isNotEmpty)
-                      _moduleDe[x.seanceId]!
-                }.toList()
-                  ..sort();
-                final filtre = modules.contains(_filtre) ? _filtre : '';
-                final visibles = liste
-                    .where((x) =>
-                        filtre.isEmpty || _moduleDe[x.seanceId] == filtre)
-                    .toList();
-                return ListView(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  children: [
-                    _bandeau(),
-                    if (modules.isNotEmpty) _choixModule(modules),
-                    if (liste.isEmpty) const EtatVide('Aucune absence'),
-                    for (final x in visibles)
-                      _CarteAbsence(
-                          key: ValueKey(x.id), absence: x, reclamation: recl[x.id]),
-                  ],
-                );
-              },
-            );
-          },
-        ),
       ),
     );
   }
+
+  Widget _pageNotifications(AsyncSnapshot<List<NotificationApp>> snap,
+      List<NotificationApp> notifications) {
+    if (snap.hasError) {
+      return ErreurView(erreur: snap.error!, onRetry: _recharger);
+    }
+    if (!snap.hasData) return const ChargementView();
+    if (notifications.isEmpty) {
+      return const EtatVide('Aucune notification');
+    }
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      children: [
+        for (var i = 0; i < notifications.length; i++)
+          Entree(
+            key: ValueKey(notifications[i].id),
+            rang: i,
+            child: _notification(notifications[i]),
+          ),
+      ],
+    );
+  }
+
+  Widget _notification(NotificationApp n) => CarteVerre(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        child: Row(children: [
+          Halo(
+              icone: n.lue
+                  ? Icons.notifications_none
+                  : Icons.notifications_active_outlined),
+          const SizedBox(width: 12),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(n.message,
+                  style: TextStyle(
+                      color: n.lue ? C.doux : C.texte,
+                      fontWeight: n.lue ? FontWeight.w500 : FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(_jour(n.date),
+                  style: TextStyle(color: C.doux, fontSize: 12)),
+            ]),
+          ),
+          if (!n.lue)
+            IconButton(
+              tooltip: 'Marquer comme lue',
+              icon: Icon(Icons.done_all, color: C.violetFonce),
+              onPressed: () => SeanceService.marquerNotificationLue(n.id),
+            ),
+        ]),
+      );
+
+  Widget _pageAbsences() => StreamBuilder<List<Absence>>(
+        key: ObjectKey(_absences),
+        stream: _absences,
+        builder: (context, a) {
+          if (a.hasError) {
+            return ErreurView(erreur: a.error!, onRetry: _recharger);
+          }
+          if (!a.hasData) {
+            return const ChargementView();
+          }
+          return StreamBuilder<List<Reclamation>>(
+            stream: _reclamations,
+            builder: (context, r) {
+              if (r.hasError) {
+                return ErreurView(erreur: r.error!, onRetry: _recharger);
+              }
+              final recl = {for (final x in r.data ?? <Reclamation>[]) x.id: x};
+              final liste = a.data!
+                  .where((x) => x.statut != StatutAbsence.present)
+                  .toList();
+              for (final x in liste) {
+                _chargerModule(x.seanceId);
+              }
+              final modules = {
+                for (final x in liste)
+                  if ((_moduleDe[x.seanceId] ?? '').isNotEmpty)
+                    _moduleDe[x.seanceId]!
+              }.toList()
+                ..sort();
+              final filtre = modules.contains(_filtre) ? _filtre : '';
+              final visibles = liste
+                  .where(
+                      (x) => filtre.isEmpty || _moduleDe[x.seanceId] == filtre)
+                  .toList();
+              final absences = visibles
+                  .where((x) => x.statut == StatutAbsence.absent)
+                  .length;
+              final attente = visibles
+                  .where((x) =>
+                      recl[x.id]?.statut == StatutReclamation.enAttente)
+                  .length;
+              final acceptees = visibles
+                  .where(
+                      (x) => recl[x.id]?.statut == StatutReclamation.acceptee)
+                  .length;
+              return ListView(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                children: [
+                  if (liste.isNotEmpty)
+                    Entree(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+                        child: Row(children: [
+                          Expanded(
+                              child: CaseNombre('$absences', 'absences')),
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: CaseNombre('$attente', 'en attente')),
+                          const SizedBox(width: 8),
+                          Expanded(
+                              child: CaseNombre('$acceptees', 'acceptées')),
+                        ]),
+                      ),
+                    ),
+                  if (modules.isNotEmpty) _choixModule(modules),
+                  if (liste.isEmpty) const EtatVide('Aucune absence'),
+                  for (var i = 0; i < visibles.length; i++)
+                    Entree(
+                      key: ValueKey(visibles[i].id),
+                      rang: i + 1,
+                      child: _CarteAbsence(
+                          absence: visibles[i],
+                          reclamation: recl[visibles[i].id]),
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      );
 }
 
 class _CarteAbsence extends StatefulWidget {
-  const _CarteAbsence({super.key, required this.absence, this.reclamation});
+  const _CarteAbsence({required this.absence, this.reclamation});
   final Absence absence;
   final Reclamation? reclamation;
   @override
@@ -171,65 +292,67 @@ class _CarteAbsenceState extends State<_CarteAbsence> {
     final rec = widget.reclamation;
     final Object? reponse = rec?.reponse;
 
-    final StatusChip puce;
+    final Puce puce;
     var peutReclamer = false;
     if (a.statut == StatutAbsence.annulee) {
-      puce = const StatusChip(type: StatusType.present, label: 'Absence annulée');
+      puce = const Puce('Absence annulée');
     } else if (rec == null) {
-      puce = const StatusChip(type: StatusType.absent, label: 'Absent');
+      puce = const Puce('Absent', forte: true, icone: Icons.close);
       peutReclamer = true;
     } else {
       puce = switch (rec.statut) {
         StatutReclamation.enAttente =>
-          const StatusChip(type: StatusType.pending, label: 'En attente'),
+          const Puce('En attente', icone: Icons.schedule),
         StatutReclamation.acceptee =>
-          const StatusChip(type: StatusType.present, label: 'Acceptée'),
-        StatutReclamation.refusee =>
-          const StatusChip(type: StatusType.absent, label: 'Refusée'),
+          const Puce('Acceptée', icone: Icons.check),
+        StatutReclamation.refusee => const Puce('Refusée', forte: true),
       };
     }
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: FutureBuilder<ContexteReclamation>(
-          future: _ctx,
-          builder: (context, snap) {
-            final c = snap.data;
-            return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    const Pastille(icone: Icons.event_busy),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(c?.module ?? '…', style: styleTitre),
-                            if (c?.date != null) Text(_jour(c!.date!)),
-                          ]),
-                    ),
-                    puce,
-                  ]),
-                  if (reponse != null && '$reponse'.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text('Réponse : $reponse',
-                        style: const TextStyle(color: AppColors.neutral)),
-                  ],
+    return CarteVerre(
+      padding: const EdgeInsets.all(14),
+      child: FutureBuilder<ContexteReclamation>(
+        future: _ctx,
+        builder: (context, snap) {
+          final c = snap.data;
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  const Halo(icone: Icons.event_busy_outlined),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(c?.module ?? '…',
+                              style: TextStyle(
+                                  color: C.texte,
+                                  fontWeight: FontWeight.w800)),
+                          if (c?.date != null)
+                            Text(_jour(c!.date!),
+                                style: TextStyle(color: C.doux)),
+                          const SizedBox(height: 6),
+                          puce,
+                        ]),
+                  ),
                   if (peutReclamer) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(width: 8),
                     CustomButton(
                       label: 'Réclamer',
-                      outlined: true,
+                      fullWidth: false,
                       onPressed: () => Navigator.pushNamed(
                           context, AppRoutes.reclamationForm,
                           arguments: a.id),
                     ),
                   ],
-                ]);
-          },
-        ),
+                ]),
+                if (reponse != null && '$reponse'.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text('Réponse : $reponse', style: TextStyle(color: C.doux)),
+                ],
+              ]);
+        },
       ),
     );
   }

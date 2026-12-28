@@ -6,6 +6,7 @@ import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/core/widgets/design.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/widgets/vide_view.dart';
 import 'package:presentia/models/affectation.dart';
@@ -42,6 +43,9 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
   String? _groupeId;
   int _reinit = 0;
   bool _envoi = false;
+
+  /// Vue affichée : la liste ou le formulaire.
+  bool _nouvelle = false;
 
   @override
   void initState() {
@@ -165,6 +169,7 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
         _moduleId = null;
         _groupeId = null;
         _reinit++;
+        _nouvelle = false;
       });
       _message('Affectation ajoutée');
     } catch (e) {
@@ -193,14 +198,15 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
       ];
 
   Widget _formulaire() {
-    return Card(
+    return CarteVerre(
       margin: EdgeInsets.zero,
+      padding: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
                 Icon(Icons.add_task, color: AppColors.primary),
                 SizedBox(width: 8),
@@ -264,7 +270,7 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
               Text(
                 'Impossible d’affecter : aucun ${_manques().join(', aucun ')} '
                 'disponible.',
-                style: const TextStyle(fontSize: 13, color: AppColors.pending),
+                style: TextStyle(fontSize: 13, color: AppColors.pending),
               ),
             ],
             const SizedBox(height: 16),
@@ -279,75 +285,112 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
   }
 
   Widget _liste(List<Affectation> affectations) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Text(
-              'Affectations existantes',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primaryDark,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '${affectations.length}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primary,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (affectations.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: VideView(
-              message: 'Aucune affectation pour le moment.',
-              icone: Icons.assignment_outlined,
-            ),
-          ),
-        for (final a in affectations)
-          Card(
+    if (affectations.isEmpty) {
+      return const VideView(
+        message: 'Aucune affectation pour le moment.',
+        icone: Icons.assignment_outlined,
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      itemCount: affectations.length,
+      itemBuilder: (context, i) {
+        final a = affectations[i];
+        return Entree(
+          key: ValueKey(a.id),
+          rang: i,
+          child: CarteVerre(
             margin: const EdgeInsets.only(bottom: 10),
-            child: ListTile(
-              contentPadding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-              leading: CircleAvatar(
-                backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                child: const Icon(Icons.menu_book_outlined,
-                    color: AppColors.primary),
-              ),
-              title: Text(
-                _nomModule(a.moduleId),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primaryDark,
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+            child: Row(children: [
+              const Halo(icone: Icons.menu_book_outlined),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_nomModule(a.moduleId),
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: C.texte)),
+                    const SizedBox(height: 2),
+                    Text(_nomEnseignant(a.enseignantId),
+                        style: TextStyle(fontSize: 12, color: C.doux)),
+                    const SizedBox(height: 6),
+                    Puce('Groupe ${_nomGroupe(a.groupeId)}',
+                        icone: Icons.groups_outlined),
+                  ],
                 ),
               ),
-              subtitle: Text(
-                '${_nomEnseignant(a.enseignantId)}\nGroupe ${_nomGroupe(a.groupeId)}',
-              ),
-              isThreeLine: true,
-              trailing: IconButton(
+              IconButton(
                 tooltip: 'Supprimer',
-                icon: const Icon(Icons.delete_outline, color: AppColors.absent),
+                icon: Icon(Icons.delete_outline, color: C.violetFonce),
                 onPressed: () => _supprimer(a),
               ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _contenu(AsyncSnapshot<List<Affectation>> snap) {
+    final nombre = snap.data?.length;
+    final Widget vue;
+    if (_nouvelle) {
+      vue = ListView(
+        key: const ValueKey('nouvelle'),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        children: [Entree(child: _formulaire())],
+      );
+    } else if (snap.hasError) {
+      vue = ErreurView(
+        key: const ValueKey('erreur'),
+        erreur: snap.error!,
+        onRetry: () =>
+            setState(() => _flux = FirestoreService.affectations()),
+      );
+    } else if (!snap.hasData) {
+      vue = const ChargementView(key: ValueKey('attente'));
+    } else {
+      vue = KeyedSubtree(
+          key: const ValueKey('liste'), child: _liste(snap.data!));
+    }
+
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: SegmentGlissant<bool>(
+          plein: true,
+          segments: [
+            Segment(
+                false,
+                nombre == null ? 'Affectations' : 'Affectations ($nombre)',
+                Icons.list_alt),
+            const Segment(true, 'Nouvelle', Icons.add_circle_outline),
+          ],
+          valeur: _nouvelle,
+          onChanged: (v) => setState(() => _nouvelle = v),
+        ),
+      ),
+      Expanded(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 400),
+          switchInCurve: Curves.easeOutCubic,
+          transitionBuilder: (child, a) => FadeTransition(
+            opacity: a,
+            child: SlideTransition(
+              position: Tween(begin: const Offset(0.12, 0), end: Offset.zero)
+                  .animate(a),
+              child: child,
             ),
           ),
-      ],
-    );
+          child: vue,
+        ),
+      ),
+    ]);
   }
 
   @override
@@ -364,33 +407,9 @@ class _AffectationsScreenState extends State<AffectationsScreen> {
             ? const ChargementView()
             : _erreur != null
                 ? ErreurView(erreur: _erreur!, onRetry: _charger)
-                : ListView(
-                    padding: const EdgeInsets.all(16),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    children: [
-                      _formulaire(),
-                      const SizedBox(height: 24),
-                      StreamBuilder<List<Affectation>>(
-                        stream: _flux,
-                        builder: (context, snap) {
-                          if (snap.hasError) {
-                            return ErreurView(
-                              erreur: snap.error!,
-                              onRetry: () => setState(() =>
-                                  _flux = FirestoreService.affectations()),
-                            );
-                          }
-                          if (!snap.hasData) {
-                            return const Padding(
-                              padding: EdgeInsets.all(32),
-                              child: ChargementView(),
-                            );
-                          }
-                          return _liste(snap.data!);
-                        },
-                      ),
-                    ],
+                : StreamBuilder<List<Affectation>>(
+                    stream: _flux,
+                    builder: (context, snap) => _contenu(snap),
                   ),
       ),
     );

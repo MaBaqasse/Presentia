@@ -3,13 +3,11 @@ import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
-import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
-import 'package:presentia/core/widgets/status_chip.dart';
 import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/ligne_appel_vocal.dart';
 import 'package:presentia/models/utilisateur.dart';
-import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/services/seance_service.dart';
 
@@ -67,9 +65,10 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
 
   // Étudiants non cités : absents en un clic, corrigeables avant de valider.
   void _marquerAutresAbsents() {
+    final messager = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     final lignes = _args!.lignes;
     if (List.generate(lignes.length, _idDe).contains(null)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      messager.showSnackBar(const SnackBar(
           content: Text("Choisissez d'abord l'étudiant des lignes non identifiées.")));
       return;
     }
@@ -78,14 +77,20 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
       final d = _decision(i);
       if (d != null) decides[_idDe(i)!] = d;
     }
+    var marques = 0;
     setState(() {
       for (var i = 0; i < lignes.length; i++) {
         // Une ligne « à vérifier » reste à la main de l'enseignant.
         if (_decision(i) == null && lignes[i].etat.name != 'aVerifier') {
           _choix[i] = decides[_idDe(i)] ?? StatutAbsence.absent;
+          marques++;
         }
       }
     });
+    messager.showSnackBar(SnackBar(
+        content: Text(marques == 0
+            ? 'Aucune ligne à compléter.'
+            : '$marques ligne(s) complétée(s).')));
   }
 
   Future<void> _valider() async {
@@ -122,24 +127,21 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
     }
   }
 
-  StatusChip _puce(String etat) => switch (etat) {
-        'reconnu' =>
-          const StatusChip(type: StatusType.present, label: 'Reconnu'),
-        'aVerifier' =>
-          const StatusChip(type: StatusType.pending, label: 'À vérifier'),
-        'nonReconnu' =>
-          const StatusChip(type: StatusType.neutral, label: 'Non reconnu'),
-        'sansPhoto' =>
-          const StatusChip(type: StatusType.neutral, label: 'Sans photo'),
-        _ => const StatusChip(type: StatusType.neutral, label: 'Non traité'),
+  Puce _puce(String etat) => switch (etat) {
+        'reconnu' => const Puce('Reconnu', forte: true, icone: Icons.check),
+        'aVerifier' => const Puce('À vérifier', icone: Icons.help_outline),
+        'nonReconnu' => const Puce('Non reconnu', icone: Icons.close),
+        'sansPhoto' => const Puce('Sans photo'),
+        _ => const Puce('Non traité'),
       };
 
   @override
   Widget build(BuildContext context) {
     final args = _args!;
     final source = args.methode == Methode.vocale ? 'voix' : 'visages';
-    return Scaffold(
-      appBar: EnseignantAppBar(
+    return DecorP3(
+        child: Scaffold(
+      appBar: EnTete(
           titre: "Validation de l'appel", sousTitre: 'Source : $source'),
       body: Largeur(
         child: FutureBuilder<List<Utilisateur>>(
@@ -159,50 +161,68 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
             int nb(String etat) =>
                 args.lignes.where((l) => l.etat.name == etat).length;
             return Column(children: [
-              if (args.simule)
-                Container(
-                  width: double.infinity,
-                  color: AppColors.pending.withValues(alpha: 0.12),
-                  padding: const EdgeInsets.all(10),
-                  child: const Text(
-                    'Réponse enregistrée (mode démonstration)',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        color: AppColors.pending, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text(
-                  '${nb('reconnu')} reconnus · ${nb('aVerifier')} à vérifier · '
-                  '${nb('nonReconnu') + nb('sansPhoto') + nb('nonTraite')} à décider',
-                  style: styleTitre,
-                ),
-              ),
-              if (args.visagesNonIdentifies > 0)
-                Text('${args.visagesNonIdentifies} visages non identifiés dans la vidéo',
-                    style: const TextStyle(color: AppColors.neutral)),
               Expanded(
                 child: ListView(children: [
+                  if (args.simule)
+                    CarteVerre(
+                      child: Text(
+                        'Réponse enregistrée (mode démonstration)',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: C.texte, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  _resume(
+                    nb('reconnu'),
+                    nb('aVerifier'),
+                    nb('nonReconnu') + nb('sansPhoto') + nb('nonTraite'),
+                    args.visagesNonIdentifies,
+                  ),
+                  const SizedBox(height: 8),
                   if (args.lignes.isEmpty) const EtatVide('Aucun résultat'),
                   for (var i = 0; i < args.lignes.length; i++)
-                    _ligne(i, noms, etudiants),
+                    Entree(rang: i, child: _ligne(i, noms, etudiants)),
                 ]),
               ),
-              TextButton(
-                onPressed: _envoi ? null : _marquerAutresAbsents,
-                child: const Text('Marquer les autres absents'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: CustomButton(
+                  label: 'Marquer les autres absents',
+                  outlined: true,
+                  onPressed: _envoi ? null : _marquerAutresAbsents,
+                ),
               ),
               Padding(
-                padding: const EdgeInsets.all(16),
-                child: CustomButton(
-                  label: 'Valider et notifier',
-                  isLoading: _envoi,
-                  onPressed: _valider,
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                child: Reflet(
+                  child: CustomButton(
+                    label: 'Valider et notifier',
+                    isLoading: _envoi,
+                    onPressed: _valider,
+                  ),
                 ),
               ),
             ]);
           },
+        ),
+      ),
+    ));
+  }
+
+  Widget _resume(int reconnus, int aVerifier, int aDecider, int inconnus) {
+    return Entree(
+      child: CarteVerre(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        child: ResumeCompact(
+          icone: Icons.how_to_reg_outlined,
+          nombre: reconnus,
+          total: reconnus + aVerifier + aDecider,
+          legende: 'reconnus',
+          details: [
+            if (aVerifier > 0) '$aVerifier à vérifier',
+            if (aDecider > 0) '$aDecider à décider',
+            if (inconnus > 0) '$inconnus visages non identifiés',
+          ],
         ),
       ),
     );
@@ -222,73 +242,65 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
       if (conf is num && conf > 0) '${conf.round()} %',
       if (vues is int && nbImages is int) 'vu sur $vues/$nbImages images',
     ].join(' · ');
-    final decision = _decision(i);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Pastille(
-                texte: u != null ? '${u.prenom[0]}${u.nom[0]}' : '?'),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(nom, style: styleTitre),
-                    if (details.isNotEmpty)
-                      Text(details,
-                          style: const TextStyle(color: AppColors.neutral)),
-                  ]),
-            ),
-            _puce(l.etat.name),
-          ]),
-          const SizedBox(height: 8),
-          Row(children: [
-            if (l.etudiantId == null)
-              Expanded(
-                child: DropdownButton<String>(
-                  isExpanded: true,
-                  hint: const Text("Choisir l'étudiant"),
-                  value: _affectes[i],
-                  items: [
-                    for (final e in etudiants)
-                      DropdownMenuItem(
-                          value: e.id, child: Text('${e.nom} ${e.prenom}')),
-                  ],
-                  onChanged: (v) => setState(() {
-                    if (v != null) _affectes[i] = v;
-                  }),
-                ),
-              )
-            else
-              const Spacer(),
-            SegmentedButton<StatutAbsence>(
-              emptySelectionAllowed: true,
-              showSelectedIcon: false,
-              style: SegmentedButton.styleFrom(
-                selectedBackgroundColor: AppColors.primary,
-                selectedForegroundColor: Colors.white,
-              ),
-              segments: const [
-                ButtonSegment(
-                    value: StatutAbsence.present, label: Text('Présent')),
-                ButtonSegment(
-                    value: StatutAbsence.absent, label: Text('Absent')),
+    return CarteVerre(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Halo(texte: u != null ? '${u.prenom[0]}${u.nom[0]}' : '?'),
+          const SizedBox(width: 12),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(nom,
+                  style: TextStyle(
+                      color: C.texte,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              _puce(l.etat.name),
+              if (details.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(details,
+                    style: TextStyle(
+                        color: C.doux,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700)),
               ],
-              selected: {if (decision != null) decision},
-              onSelectionChanged: (v) => setState(() {
-                if (v.isEmpty) {
-                  _choix.remove(i);
-                } else {
-                  _choix[i] = v.first;
-                }
-              }),
-            ),
-          ]),
+            ]),
+          ),
         ]),
-      ),
+        if (l.etudiantId == null)
+          DropdownButton<String>(
+            isExpanded: true,
+            hint: const Text("Choisir l'étudiant"),
+            value: _affectes[i],
+            items: [
+              for (final e in etudiants)
+                DropdownMenuItem(
+                    value: e.id, child: Text('${e.nom} ${e.prenom}')),
+            ],
+            onChanged: (v) => setState(() {
+              if (v != null) _affectes[i] = v;
+            }),
+          ),
+        const SizedBox(height: 12),
+        SegmentGlissant<StatutAbsence>(
+          plein: true,
+          segments: const [
+            Segment(StatutAbsence.present, 'Présent', Icons.check),
+            Segment(StatutAbsence.absent, 'Absent', Icons.close),
+          ],
+          valeur: _decision(i),
+          // Toucher à nouveau retire le choix, comme avant.
+          onChanged: (statut) => setState(() {
+            if (_decision(i) == statut) {
+              _choix.remove(i);
+            } else {
+              _choix[i] = statut;
+            }
+          }),
+        ),
+      ]),
     );
   }
 }

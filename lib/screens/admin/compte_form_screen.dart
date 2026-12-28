@@ -7,6 +7,7 @@ import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/theme/app_theme.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/core/widgets/design.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
 import 'package:presentia/models/groupe.dart';
 import 'package:presentia/models/utilisateur.dart';
@@ -338,9 +339,9 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
       ),
       child: Container(
         padding: const EdgeInsets.all(3),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: Colors.white,
+          color: C.carte,
         ),
         child: CircleAvatar(
           radius: taille / 2,
@@ -361,8 +362,9 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
       ),
     );
 
-    return Card(
+    return CarteVerre(
       margin: EdgeInsets.zero,
+      padding: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
         child: Column(
@@ -384,10 +386,10 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 3),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.photo_camera,
                           size: 18,
-                          color: Colors.white,
+                          color: C.carte,
                         ),
                       ),
                     ),
@@ -399,7 +401,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (estEtudiant && _photo != null) ...[
-                  const Icon(
+                  Icon(
                     Icons.check_circle,
                     size: 18,
                     color: AppColors.present,
@@ -422,13 +424,13 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
             Text(
               sousTitre,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: AppColors.neutral),
+              style: TextStyle(fontSize: 13, color: AppColors.neutral),
             ),
             if (_verification) ...[
               const SizedBox(height: 12),
               const SizedBox(width: 180, child: LinearProgressIndicator()),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Vérification de la photo…',
                 style: TextStyle(fontSize: 12, color: AppColors.neutral),
               ),
@@ -439,7 +441,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                 child: Text(
                   _erreurServeur!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: AppColors.absent,
@@ -447,7 +449,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                 ),
               )
             else if (manque)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 10),
                 child: Text(
                   'Une photo du visage est obligatoire pour un étudiant',
@@ -492,7 +494,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
         padding: const EdgeInsets.only(bottom: 10),
         child: Text(
           texte,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
             color: AppColors.primaryDark,
@@ -522,7 +524,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
           decoration: BoxDecoration(
             color: actif
                 ? AppColors.primary.withValues(alpha: 0.10)
-                : Colors.white,
+                : C.carte,
             borderRadius: BorderRadius.circular(AppTheme.radius),
             border: Border.all(
               color: actif
@@ -571,7 +573,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _enteteProfil(),
+                    Entree(child: _enteteProfil()),
                     const SizedBox(height: 24),
                     _titreSection('Rôle'),
                     Row(
@@ -591,8 +593,9 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                     ),
                     const SizedBox(height: 24),
                     _titreSection('Informations'),
-                    Card(
+                    CarteVerre(
                       margin: EdgeInsets.zero,
+                      padding: EdgeInsets.zero,
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -640,7 +643,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                                           .withValues(alpha: 0.3),
                                     ),
                                   ),
-                                  child: const Row(
+                                  child: Row(
                                     children: [
                                       Icon(
                                         Icons.error_outline,
@@ -692,7 +695,7 @@ class _CompteFormScreenState extends State<CompteFormScreen> {
                           color: AppColors.primary.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(AppTheme.radius),
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
                             Icon(
                               Icons.info_outline,

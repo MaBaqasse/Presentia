@@ -1,9 +1,7 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
-import 'package:presentia/core/theme/app_colors.dart';
-import 'package:presentia/core/theme/app_theme.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
+import 'package:presentia/core/widgets/design.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/widgets/vide_view.dart';
 import 'package:presentia/models/absence.dart';
@@ -28,6 +26,9 @@ class _StatsScreenState extends State<StatsScreen> {
   late Stream<List<Seance>> _seances;
   late Stream<List<Absence>> _absences;
   String? _groupeId;
+
+  /// Barre touchée dans le graphique (null : le module le plus touché).
+  int? _selection;
 
   @override
   void initState() {
@@ -61,38 +62,6 @@ class _StatsScreenState extends State<StatsScreen> {
       resultat[moduleId] = (resultat[moduleId] ?? 0) + 1;
     }
     return resultat;
-  }
-
-  Widget _carteResume(String titre, String valeur, IconData icone) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(AppTheme.radius),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icone, color: AppColors.primary),
-            const SizedBox(height: 8),
-            Text(
-              valeur,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: AppColors.primaryDark,
-              ),
-            ),
-            Text(titre,
-                style:
-                    const TextStyle(fontSize: 12, color: AppColors.neutral)),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -156,31 +125,14 @@ class _StatsScreenState extends State<StatsScreen> {
             final valeurs = [for (final m in modules) donnees[m.id] ?? 0];
             final total = valeurs.fold<int>(0, (a, b) => a + b);
             final maxValeur = valeurs.fold<int>(0, (a, b) => a > b ? a : b);
-            final maxY = (((maxValeur * 1.2) / 10).ceil() * 10)
-                .clamp(10, 1000)
-                .toDouble();
             final indexMax =
                 maxValeur == 0 ? -1 : valeurs.indexOf(maxValeur);
 
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                DropdownButtonFormField<String>(
-                  initialValue: _groupeId,
-                  decoration: const InputDecoration(
-                    labelText: 'Groupe',
-                    prefixIcon: Icon(Icons.groups_outlined),
-                  ),
-                  items: [
-                    for (final g in groupes)
-                      DropdownMenuItem(
-                          value: g.id, child: Text('Groupe ${g.nom}')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _groupeId = v);
-                  },
-                ),
-                const SizedBox(height: 16),
+                _choixGroupe(groupes),
+                const SizedBox(height: 14),
                 if (erreur)
                   ErreurView(
                     erreur: (snapSeances.error ?? snapAbsences.error)!,
@@ -195,48 +147,19 @@ class _StatsScreenState extends State<StatsScreen> {
                     child: ChargementView(),
                   )
                 else ...[
-                  Row(
-                    children: [
-                      _carteResume(
-                          'Absences', '$total', Icons.event_busy_outlined),
-                      const SizedBox(width: 12),
-                      _carteResume(
-                        'Module le plus touché',
-                        indexMax == -1 ? '—' : 'M${indexMax + 1}',
-                        Icons.trending_up,
-                      ),
-                    ],
-                  ),
+                  _chiffres(total, modules.length),
                   if (total == 0) ...[
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'Aucune absence enregistrée pour ce groupe.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.neutral),
+                      style: TextStyle(color: C.doux),
                     ),
                   ],
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Absences par module',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _graphique(modules, valeurs, maxY, indexMax),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Légende',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < modules.length; i++)
-                    _ligneLegende(i, modules[i].nom, valeurs[i]),
+                  _titre('Absences par module'),
+                  _graphique(modules, valeurs, total, indexMax),
+                  _titre('Classement'),
+                  _vueClassement(modules, valeurs, total),
                 ],
               ],
             );
@@ -246,115 +169,263 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  Widget _ligneLegende(int i, String nom, int valeur) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              'M${i + 1}',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
+  /// Pastilles des groupes : un toucher suffit pour changer.
+  Widget _choixGroupe(List<Groupe> groupes) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(children: [
+        for (final g in groupes)
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: GestureDetector(
+              onTap: () => setState(() {
+                _groupeId = g.id;
+                _selection = null;
+              }),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                decoration: BoxDecoration(
+                  gradient: g.id == _groupeId
+                      ? degradeBouton
+                      : LinearGradient(colors: [C.carte, C.carte]),
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: ombreCarte,
+                ),
+                child: Text('Groupe ${g.nom}',
+                    style: TextStyle(
+                        color:
+                            g.id == _groupeId ? Colors.white : C.violetFonce,
+                        fontWeight: FontWeight.w800)),
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(nom, style: const TextStyle(color: AppColors.neutral)),
+      ]),
+    );
+  }
+
+  Widget _titre(String texte) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 22, 2, 10),
+        child: Row(children: [
+          Container(
+            width: 5,
+            height: 18,
+            decoration: BoxDecoration(
+              gradient: degradeBouton,
+              borderRadius: BorderRadius.circular(4),
+            ),
           ),
-          Text('$valeur', style: const TextStyle(fontWeight: FontWeight.w700)),
-        ],
+          const SizedBox(width: 8),
+          Text(texte,
+              style: TextStyle(
+                  color: C.texte,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800)),
+        ]),
+      );
+
+  Widget _tuile(IconData icone, String valeur, String legende) => Expanded(
+        child: CarteVerre(
+          margin: EdgeInsets.zero,
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            Halo(icone: icone),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(valeur,
+                        maxLines: 1,
+                        style: TextStyle(
+                            color: C.violetFonce,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800)),
+                    Text(legende,
+                        maxLines: 2,
+                        style: TextStyle(color: C.doux, fontSize: 11)),
+                  ]),
+            ),
+          ]),
+        ),
+      );
+
+  Widget _chiffres(int total, int nbModules) {
+    final moyenne = nbModules == 0 ? 0.0 : total / nbModules;
+    return Entree(
+      child: Row(children: [
+        _tuile(Icons.event_busy_outlined, '$total', 'absences au total'),
+        const SizedBox(width: 12),
+        _tuile(Icons.timeline, moyenne.toStringAsFixed(1),
+            'en moyenne par module'),
+      ]),
+    );
+  }
+
+  /// Barres violettes animées. Toucher une barre affiche son détail.
+  Widget _graphique(
+      List<Module> modules, List<int> valeurs, int total, int indexMax) {
+    final maxValeur = valeurs.fold<int>(0, (a, b) => a > b ? a : b);
+    final choix = _selection != null && _selection! < modules.length
+        ? _selection!
+        : (indexMax == -1 ? 0 : indexMax);
+    final part = total == 0 ? 0 : (valeurs[choix] * 100 / total).round();
+
+    return Entree(
+      rang: 1,
+      child: CarteVerre(
+        margin: EdgeInsets.zero,
+        padding: const EdgeInsets.fromLTRB(10, 16, 10, 12),
+        child: Column(children: [
+          SizedBox(
+            height: 190,
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey(_groupeId),
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 1200),
+              curve: Curves.easeOutBack,
+              builder: (context, v, _) => Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < modules.length; i++)
+                    Expanded(
+                      child: _barre(i, valeurs[i],
+                          maxValeur == 0 ? 0 : valeurs[i] / maxValeur, v,
+                          i == choix),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            child: Container(
+              key: ValueKey('$_groupeId-$choix'),
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: C.lav,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                'M${choix + 1} · ${modules[choix].nom}\n'
+                '${valeurs[choix]} absence${valeurs[choix] > 1 ? 's' : ''}'
+                ' · $part % du total',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: C.violetNuit,
+                    height: 1.5,
+                    fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        ]),
       ),
     );
   }
 
-  Widget _graphique(
-      List<Module> modules, List<int> valeurs, double maxY, int indexMax) {
-    return Card(
-      margin: EdgeInsets.zero,
+  Widget _barre(
+      int i, int valeur, double hauteur, double avance, bool choisie) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _selection = i),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 20, 16, 12),
-        child: SizedBox(
-          height: 240,
-          child: BarChart(
-            BarChartData(
-              maxY: maxY,
-              alignment: BarChartAlignment.spaceAround,
-              borderData: FlBorderData(show: false),
-              gridData: FlGridData(
-                drawVerticalLine: false,
-                horizontalInterval: 10,
-                getDrawingHorizontalLine: (_) => FlLine(
-                  color: AppColors.neutral.withValues(alpha: 0.15),
-                  strokeWidth: 1,
-                ),
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        child: Column(children: [
+          Text('$valeur',
+              style: TextStyle(
+                  color: choisie ? C.violetFonce : C.doux,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Expanded(
+            child: Container(
+              width: 34,
+              alignment: Alignment.bottomCenter,
+              decoration: BoxDecoration(
+                color: C.lav.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(17),
               ),
-              titlesData: FlTitlesData(
-                topTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                rightTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                leftTitles: const AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 32,
-                    interval: 10,
-                  ),
-                ),
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    getTitlesWidget: (value, meta) {
-                      final i = value.toInt();
-                      if (i < 0 || i >= modules.length) {
-                        return const SizedBox.shrink();
-                      }
-                      return SideTitleWidget(
-                        meta: meta,
-                        child: Text(
-                          'M${i + 1}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      );
-                    },
+              child: FractionallySizedBox(
+                widthFactor: 1,
+                heightFactor: (hauteur * avance).clamp(0.0, 1.0).toDouble(),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: choisie
+                          ? const [Color(0xFF45179F), Color(0xFF9F67FF)]
+                          : const [Color(0xFF8B5CF6), Color(0xFFD8B4FE)],
+                    ),
+                    borderRadius: BorderRadius.circular(17),
+                    boxShadow: choisie
+                        ? [
+                            BoxShadow(
+                                color: C.violet.withValues(alpha: 0.55),
+                                blurRadius: 14),
+                          ]
+                        : null,
                   ),
                 ),
               ),
-              barGroups: [
-                for (var i = 0; i < valeurs.length; i++)
-                  BarChartGroupData(
-                    x: i,
-                    showingTooltipIndicators: i == indexMax ? [0] : const [],
-                    barRods: [
-                      BarChartRodData(
-                        toY: valeurs[i].toDouble(),
-                        color: i == indexMax
-                            ? AppColors.absent
-                            : AppColors.primary,
-                        width: 26,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(8),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
             ),
           ),
-        ),
+          const SizedBox(height: 6),
+          Text('M${i + 1}',
+              style: TextStyle(
+                  color: choisie ? C.violetFonce : C.doux,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800)),
+        ]),
       ),
+    );
+  }
+
+  /// Les modules du plus touché au moins touché.
+  Widget _vueClassement(List<Module> modules, List<int> valeurs, int total) {
+    final ordre = [for (var i = 0; i < modules.length; i++) i]
+      ..sort((a, b) => valeurs[b].compareTo(valeurs[a]));
+    return Column(
+      key: const ValueKey('classement'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var rang = 0; rang < ordre.length; rang++)
+          Entree(
+            key: ValueKey('$_groupeId-${ordre[rang]}'),
+            rang: rang,
+            child: CarteVerre(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              child: Row(children: [
+                Halo(texte: '${rang + 1}'),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(modules[ordre[rang]].nom,
+                          style: TextStyle(
+                              color: C.texte, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      Jauge(total == 0 ? 0 : valeurs[ordre[rang]] / total),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text('${valeurs[ordre[rang]]}',
+                    style: TextStyle(
+                        color: C.violetFonce,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800)),
+              ]),
+            ),
+          ),
+      ],
     );
   }
 }

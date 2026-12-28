@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/design.dart';
 
 enum StatusType { present, absent, pending, neutral }
 
-/// Pastille colorée pour un statut (vert, rouge, orange, gris).
+/// Pastille pour un statut.
 /// Exemple : StatusChip(type: StatusType.present)
 /// Le texte par défaut est « Présent », « Absent », « En attente » ou
 /// « Non traité » ; on peut le changer :
@@ -16,13 +16,6 @@ class StatusChip extends StatelessWidget {
   final StatusType type;
   final String? label;
 
-  Color get _color => switch (type) {
-        StatusType.present => AppColors.present,
-        StatusType.absent => AppColors.absent,
-        StatusType.pending => AppColors.pending,
-        StatusType.neutral => AppColors.neutral,
-      };
-
   String get _defaultLabel => switch (type) {
         StatusType.present => 'Présent',
         StatusType.absent => 'Absent',
@@ -30,23 +23,19 @@ class StatusChip extends StatelessWidget {
         StatusType.neutral => 'Non traité',
       };
 
+  IconData get _icone => switch (type) {
+        StatusType.present => Icons.check,
+        StatusType.absent => Icons.close,
+        StatusType.pending => Icons.schedule,
+        StatusType.neutral => Icons.remove,
+      };
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: _color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _color),
-      ),
-      child: Text(
-        label ?? _defaultLabel,
-        style: TextStyle(
-          color: _color,
-          fontWeight: FontWeight.w600,
-          fontSize: 13,
-        ),
-      ),
+    return Puce(
+      label ?? _defaultLabel,
+      forte: type == StatusType.present,
+      icone: _icone,
     );
   }
 }

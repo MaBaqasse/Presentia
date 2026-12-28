@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/design.dart';
 
 /// Message affiché quand une liste est vide.
 /// Exemple : const VideView(message: 'Aucune séance aujourd’hui.')
@@ -22,11 +22,20 @@ class VideView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icone, size: 56, color: AppColors.neutral),
+            Flottant(
+              child: Container(
+                width: 92,
+                height: 92,
+                decoration: BoxDecoration(
+                    color: C.lav, shape: BoxShape.circle),
+                child: Icon(icone, size: 44, color: C.violet),
+              ),
+            ),
             const SizedBox(height: 12),
             Text(message,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.neutral)),
+                style: TextStyle(
+                    color: C.doux, fontWeight: FontWeight.w700)),
           ],
         ),
       ),

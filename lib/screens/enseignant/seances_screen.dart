@@ -1,3 +1,4 @@
+import 'package:presentia/screens/enseignant/nouvelle_seance.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -7,7 +8,7 @@ import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/models/seance.dart';
-import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/services/auth_service.dart';
 import 'package:presentia/services/seance_service.dart';
@@ -53,15 +54,18 @@ class _SeancesScreenState extends State<SeancesScreen> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// TODO : logique d'ajout à faire dans une branche séparée.
+  Future<void> _ajouterSeance() => ouvrirNouvelleSeance(context);
+
   @override
   Widget build(BuildContext context) {
     final enseignantId = context.read<AuthService>().utilisateur?.id ?? '';
 
-    return Scaffold(
-      appBar: const EnseignantAppBar(
+    return DecorP3(
+        child: Scaffold(
+      appBar: const EnTete(
         titre: 'Mes séances',
         sousTitre: 'Appels et présences',
-        avecCompte: true,
       ),
       body: Largeur(
         child: FutureBuilder<List<Map<String, String>>>(
@@ -90,6 +94,14 @@ class _SeancesScreenState extends State<SeancesScreen> {
                 return ListView(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
+                      child: CustomButton(
+                        label: 'Ajouter une séance',
+                        icon: Icons.add,
+                        onPressed: _ajouterSeance,
+                      ),
+                    ),
                     if (seances.isEmpty) ...[
                       const EtatVide('Aucune séance'),
                       if (kDebugMode)
@@ -103,32 +115,11 @@ class _SeancesScreenState extends State<SeancesScreen> {
                           ),
                         ),
                     ],
-                    for (var i = 0; i < seances.length; i++) ...[
-                      if (i == 0 || seances[i].date != seances[i - 1].date)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                          child: Text(formaterDate(seances[i].date),
-                              style: styleTitre),
-                        ),
-                      Card(
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.all(12),
-                          leading: const Pastille(icone: Icons.event_note),
-                          title: Text(
-                              '${modules[seances[i].moduleId] ?? seances[i].moduleId} – '
-                              '${groupes[seances[i].groupeId] ?? seances[i].groupeId}',
-                              style: styleTitre),
-                          subtitle: Text(seances[i].horaire),
-                          trailing: CustomButton(
-                            label: 'Ouvrir',
-                            fullWidth: false,
-                            onPressed: () => Navigator.pushNamed(
-                                context, AppRoutes.feuilleAppel,
-                                arguments: seances[i].id),
-                          ),
-                        ),
+                    for (var i = 0; i < seances.length; i++)
+                      Entree(
+                        rang: i,
+                        child: _carte(context, seances[i], modules, groupes),
                       ),
-                    ],
                   ],
                 );
               },
@@ -136,6 +127,47 @@ class _SeancesScreenState extends State<SeancesScreen> {
           },
         ),
       ),
+    ));
+  }
+
+  Widget _carte(BuildContext context, Seance s, Map<String, String> modules,
+      Map<String, String> groupes) {
+    return CarteVerre(
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+      child: Row(children: [
+        const Halo(icone: Icons.calendar_month_outlined),
+        const SizedBox(width: 12),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+                '${modules[s.moduleId] ?? s.moduleId} – '
+                '${groupes[s.groupeId] ?? s.groupeId}',
+                style: TextStyle(
+                    color: C.texte,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800)),
+            const SizedBox(height: 5),
+            Text(formaterDate(s.date),
+                style: TextStyle(
+                    color: C.doux,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700)),
+            Text(s.horaire,
+                style: TextStyle(
+                    color: C.doux,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        CustomButton(
+          label: 'Ouvrir',
+          fullWidth: false,
+          onPressed: () => Navigator.pushNamed(context, AppRoutes.feuilleAppel,
+              arguments: s.id),
+        ),
+      ]),
     );
   }
 }
