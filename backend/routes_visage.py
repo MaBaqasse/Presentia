@@ -9,7 +9,7 @@ import cv2
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import JSONResponse
 
-from auth_firebase import enseignant_requis
+from auth_firebase import _db, enseignant_requis
 from reponse_visage import construire_reponse, ligne, valider_reponse
 from visage_service import ressemblance, visages_de_image
 
@@ -26,21 +26,26 @@ except ImportError:
 router = APIRouter()
 
 SEUIL_FACTICE = 0.36  # valeur de départ d'OpenCV pour SFace ; réglée en semaine 3
-FICHIER_EMPREINTES = os.environ.get(
-    "PRESENTIA_EMPREINTES",
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "empreintes_locales.json"),
-)  # {"<uid>": [128 nombres]} ; ignoré par Git. Remplacé par Firestore (collection visages) plus tard.
+# Les empreintes sont dans Firestore (collection visages), écrites par comptes.py.
+# Pour un essai sans Firebase : PRESENTIA_EMPREINTES = fichier JSON {"<uid>": [128 nombres]}.
+FICHIER_EMPREINTES = os.environ.get("PRESENTIA_EMPREINTES")
 
 
 def _erreur(statut: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=statut, content={"erreur": code, "message": message})
 
 
-def _empreintes() -> dict:
-    if os.path.isfile(FICHIER_EMPREINTES):
+def _empreintes(ids: list) -> dict:
+    """Empreintes des seuls étudiants du groupe. Un étudiant absent du résultat est "sans photo"."""
+    if FICHIER_EMPREINTES:
         with open(FICHIER_EMPREINTES, encoding="utf-8") as f:
             return json.load(f)
-    return {}
+    if not ids:
+        return {}
+    db = _db()
+    refs = [db.collection("visages").document(i) for i in ids]
+    return {d.id: d.to_dict()["empreinte"] for d in db.get_all(refs)
+            if d.exists and d.to_dict().get("empreinte")}
 
 
 def _extraire_simple(chemin: str, nb: int = 4) -> list:
@@ -115,7 +120,8 @@ def appel_visage(video: UploadFile = File(...), groupe: str = Form(...),
         if not any(visages_par_image):
             return _erreur(422, "aucun_visage_detecte", "Aucun visage détecté dans la vidéo.")
 
-        reponse = (decider or _decider_simple)(visages_par_image, etudiants, _empreintes())
+        reponse = (decider or _decider_simple)(visages_par_image, etudiants,
+                                          _empreintes([e["id"] for e in etudiants]))
         t3 = time.perf_counter()
         # Seulement des durées, aucune donnée personnelle.
         print(f"[appel-visage] extraction {t1 - t0:.1f}s, détection+empreintes {t2 - t1:.1f}s, "
