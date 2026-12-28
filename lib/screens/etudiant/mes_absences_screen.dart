@@ -11,11 +11,13 @@ import 'package:presentia/models/reclamation.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/services/auth_service.dart';
 import 'package:presentia/services/seance_service.dart';
+import 'package:presentia/services/suivi_service.dart';
+import 'package:presentia/screens/etudiant/carte_suivi.dart';
 
 String _jour(DateTime d) => '${'${d.day}'.padLeft(2, '0')}/'
     '${'${d.month}'.padLeft(2, '0')}/${d.year}';
 
-/// Espace étudiant : absences, notifications et compte (barre du bas).
+/// Espace étudiant : présence, absences, notifications et compte.
 class MesAbsencesScreen extends StatefulWidget {
   const MesAbsencesScreen({super.key});
   @override
@@ -26,7 +28,7 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
   Stream<List<Absence>>? _absences;
   Stream<List<Reclamation>>? _reclamations;
   Stream<List<NotificationApp>>? _notifications;
-  int _onglet = 0; // 0 = absences, 1 = notifications
+  int _onglet = 0; // 0 = présence, 1 = absences, 2 = notifications
   String _filtre = ''; // '' = tous les modules
   final Map<String, String> _moduleDe = {}; // id de séance -> module
   final Set<String> _demandes = {};
@@ -104,9 +106,11 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
           return DecorP3(
             child: Scaffold(
               appBar: EnTete(
-                titre: _onglet == 0
-                    ? (prenom.isEmpty ? salut : '$salut, $prenom')
-                    : 'Notifications',
+                titre: switch (_onglet) {
+                  0 => prenom.isEmpty ? salut : '$salut, $prenom',
+                  1 => 'Mes absences',
+                  _ => 'Notifications',
+                },
                 sousTitre: nonLues == 0
                     ? 'Tout est à jour'
                     : '$nonLues notification${nonLues > 1 ? 's' : ''} '
@@ -114,21 +118,19 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
                 avant: _onglet == 0 ? const Coucou() : null,
                 retour: false,
               ),
-              body: IndexedStack(index: _onglet, children: [
-                Largeur(child: _pageAbsences()),
-                Largeur(child: _pageNotifications(snap, notifications)),
-              ]),
+              body: _corps(snap, notifications),
               bottomNavigationBar: BarreNav(
                 index: _onglet,
                 onChanged: (i) {
-                  if (i == 2) {
+                  if (i == 3) {
                     montrerCompte(context);
                   } else {
                     setState(() => _onglet = i);
                   }
                 },
                 onglets: [
-                  const Onglet(Icons.home_outlined, 'Mes absences'),
+                  const Onglet(Icons.home_outlined, 'Ma présence'),
+                  const Onglet(Icons.event_busy_outlined, 'Mes absences'),
                   Onglet(Icons.notifications_none, 'Notifications',
                       badge: nonLues),
                   const Onglet(Icons.person_outline, 'Mon compte'),
@@ -192,86 +194,116 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
         ]),
       );
 
-  Widget _pageAbsences() => StreamBuilder<List<Absence>>(
+  /// Les flux restent ouverts quand on change d'onglet ; seule la page
+  /// affichée change, avec sa transition.
+  Widget _corps(AsyncSnapshot<List<NotificationApp>> snap,
+          List<NotificationApp> notifications) =>
+      StreamBuilder<List<Absence>>(
         key: ObjectKey(_absences),
         stream: _absences,
-        builder: (context, a) {
-          if (a.hasError) {
-            return ErreurView(erreur: a.error!, onRetry: _recharger);
-          }
-          if (!a.hasData) {
-            return const ChargementView();
-          }
-          return StreamBuilder<List<Reclamation>>(
-            stream: _reclamations,
-            builder: (context, r) {
-              if (r.hasError) {
-                return ErreurView(erreur: r.error!, onRetry: _recharger);
-              }
-              final recl = {for (final x in r.data ?? <Reclamation>[]) x.id: x};
-              final liste = a.data!
-                  .where((x) => x.statut != StatutAbsence.present)
-                  .toList();
-              for (final x in liste) {
+        builder: (context, a) => StreamBuilder<List<Reclamation>>(
+          stream: _reclamations,
+          builder: (context, r) {
+            final Widget page;
+            if (_onglet == 2) {
+              page = _pageNotifications(snap, notifications);
+            } else if (a.hasError || r.hasError) {
+              page = ErreurView(
+                  erreur: (a.error ?? r.error)!, onRetry: _recharger);
+            } else if (!a.hasData) {
+              page = const ChargementView();
+            } else {
+              // Les présences comptent aussi pour le taux.
+              for (final x in a.data!) {
                 _chargerModule(x.seanceId);
               }
-              final modules = {
-                for (final x in liste)
-                  if ((_moduleDe[x.seanceId] ?? '').isNotEmpty)
-                    _moduleDe[x.seanceId]!
-              }.toList()
-                ..sort();
-              final filtre = modules.contains(_filtre) ? _filtre : '';
-              final visibles = liste
-                  .where(
-                      (x) => filtre.isEmpty || _moduleDe[x.seanceId] == filtre)
-                  .toList();
-              final absences = visibles
-                  .where((x) => x.statut == StatutAbsence.absent)
-                  .length;
-              final attente = visibles
-                  .where((x) =>
-                      recl[x.id]?.statut == StatutReclamation.enAttente)
-                  .length;
-              final acceptees = visibles
-                  .where(
-                      (x) => recl[x.id]?.statut == StatutReclamation.acceptee)
-                  .length;
-              return ListView(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                children: [
-                  if (liste.isNotEmpty)
-                    Entree(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-                        child: Row(children: [
-                          Expanded(
-                              child: CaseNombre('$absences', 'absences')),
-                          const SizedBox(width: 8),
-                          Expanded(
-                              child: CaseNombre('$attente', 'en attente')),
-                          const SizedBox(width: 8),
-                          Expanded(
-                              child: CaseNombre('$acceptees', 'acceptées')),
-                        ]),
-                      ),
-                    ),
-                  if (modules.isNotEmpty) _choixModule(modules),
-                  if (liste.isEmpty) const EtatVide('Aucune absence'),
-                  for (var i = 0; i < visibles.length; i++)
-                    Entree(
-                      key: ValueKey(visibles[i].id),
-                      rang: i + 1,
-                      child: _CarteAbsence(
-                          absence: visibles[i],
-                          reclamation: recl[visibles[i].id]),
-                    ),
-                ],
-              );
-            },
-          );
-        },
+              page = _onglet == 0
+                  ? _pagePresence(a.data!)
+                  : _pageAbsences(a.data!, r.data ?? const <Reclamation>[]);
+            }
+            return AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              switchInCurve: Curves.easeOutCubic,
+              transitionBuilder: (enfant, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween(
+                          begin: const Offset(0.08, 0), end: Offset.zero)
+                      .animate(animation),
+                  child: enfant,
+                ),
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(_onglet),
+                child: Largeur(child: page),
+              ),
+            );
+          },
+        ),
       );
+
+  Widget _pagePresence(List<Absence> lignes) {
+    final bilans = bilansParModule(lignes, _moduleDe);
+    if (bilans.isEmpty) return const EtatVide('Aucun appel enregistré');
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      children: [
+        Entree(child: ResumePresence(bilans)),
+        ListeModules(bilans),
+      ],
+    );
+  }
+
+  Widget _pageAbsences(
+      List<Absence> lignes, List<Reclamation> reclamations) {
+    final recl = {for (final x in reclamations) x.id: x};
+    final liste =
+        lignes.where((x) => x.statut != StatutAbsence.present).toList();
+    final modules = {
+      for (final x in liste)
+        if ((_moduleDe[x.seanceId] ?? '').isNotEmpty) _moduleDe[x.seanceId]!
+    }.toList()
+      ..sort();
+    final filtre = modules.contains(_filtre) ? _filtre : '';
+    final visibles = liste
+        .where((x) => filtre.isEmpty || _moduleDe[x.seanceId] == filtre)
+        .toList();
+    final absences =
+        visibles.where((x) => x.statut == StatutAbsence.absent).length;
+    final attente = visibles
+        .where((x) => recl[x.id]?.statut == StatutReclamation.enAttente)
+        .length;
+    final acceptees = visibles
+        .where((x) => recl[x.id]?.statut == StatutReclamation.acceptee)
+        .length;
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      children: [
+        if (liste.isNotEmpty)
+          Entree(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+              child: Row(children: [
+                Expanded(child: CaseNombre('$absences', 'absences')),
+                const SizedBox(width: 8),
+                Expanded(child: CaseNombre('$attente', 'en attente')),
+                const SizedBox(width: 8),
+                Expanded(child: CaseNombre('$acceptees', 'acceptées')),
+              ]),
+            ),
+          ),
+        if (modules.isNotEmpty) _choixModule(modules),
+        if (liste.isEmpty) const EtatVide('Aucune absence'),
+        for (var i = 0; i < visibles.length; i++)
+          Entree(
+            key: ValueKey(visibles[i].id),
+            rang: i + 1,
+            child: _CarteAbsence(
+                absence: visibles[i], reclamation: recl[visibles[i].id]),
+          ),
+      ],
+    );
+  }
 }
 
 class _CarteAbsence extends StatefulWidget {

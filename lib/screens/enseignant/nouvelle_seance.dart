@@ -4,6 +4,7 @@ import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/models/affectation.dart';
 import 'package:presentia/models/seance.dart';
+import 'package:presentia/screens/enseignant/cadran_heure.dart';
 import 'package:presentia/services/ajout_seance_service.dart';
 import 'package:presentia/services/auth_service.dart';
 import 'package:presentia/services/seance_service.dart';
@@ -69,16 +70,10 @@ class _NouvelleSeanceState extends State<_NouvelleSeance> {
   }
 
   Future<void> _choisirHeure({required bool debut}) async {
-    final t = await showTimePicker(
-      context: context,
-      initialTime: debut ? _debut : _fin,
-      helpText: debut ? 'Heure de début' : 'Heure de fin',
-      cancelText: 'Annuler',
-      confirmText: 'OK',
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
+    final t = await choisirHeureCadran(
+      context,
+      initiale: debut ? _debut : _fin,
+      titre: debut ? 'Heure de début' : 'Heure de fin',
     );
     if (t == null || !mounted) return;
     setState(() => debut ? _debut = t : _fin = t);
@@ -195,18 +190,19 @@ class _NouvelleSeanceState extends State<_NouvelleSeance> {
       const SizedBox(height: 12),
       Row(children: [
         Expanded(
-          child: OutlinedButton.icon(
-            onPressed: _envoi ? null : () => _choisirHeure(debut: true),
-            icon: const Icon(Icons.schedule, size: 18),
-            label: Text('Début ${_heure(_debut)}'),
+          child: CarteHeure(
+            titre: 'Début',
+            heure: _heure(_debut),
+            pleine: true,
+            onTap: _envoi ? null : () => _choisirHeure(debut: true),
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: OutlinedButton.icon(
-            onPressed: _envoi ? null : () => _choisirHeure(debut: false),
-            icon: const Icon(Icons.schedule, size: 18),
-            label: Text('Fin ${_heure(_fin)}'),
+          child: CarteHeure(
+            titre: 'Fin',
+            heure: _heure(_fin),
+            onTap: _envoi ? null : () => _choisirHeure(debut: false),
           ),
         ),
       ]),

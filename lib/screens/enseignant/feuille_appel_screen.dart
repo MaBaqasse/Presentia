@@ -9,6 +9,7 @@ import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/seance.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
+import 'package:presentia/screens/enseignant/feuille_widgets.dart';
 import 'package:presentia/screens/enseignant/seances_screen.dart';
 import 'package:presentia/services/export_service.dart';
 import 'package:presentia/services/seance_service.dart';
@@ -202,50 +203,18 @@ class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
                       padding: const EdgeInsets.only(top: 12),
                       children: [
                         Entree(
-                          child: CarteVerre(
-                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                            child: Column(children: [
-                              ResumeCompact(
-                                icone: Icons.fact_check_outlined,
-                                nombre: nbPresents,
-                                total: d.etudiants.length,
-                                legende: 'présents',
-                                details: [
-                                  if (nbAbsents > 0)
-                                    '$nbAbsents absent${nbAbsents > 1 ? 's' : ''}',
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Row(children: [
-                    Expanded(
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(
-                            backgroundColor: C.lav,
-                            visualDensity: VisualDensity.compact),
-                        icon: const Icon(Icons.picture_as_pdf),
-                        label: const Text('Exporter PDF'),
-                        onPressed: () => ExportService.partagerPdf(
-                            titre, lignes(), 'feuille_${d.seance.id}.pdf'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(
-                            backgroundColor: C.lav,
-                            visualDensity: VisualDensity.compact),
-                        icon: const Icon(Icons.table_chart_outlined),
-                        label: const Text('Copier CSV'),
-                        onPressed: () async {
-                          final messager = ScaffoldMessenger.of(context);
-                          await ExportService.copierCsv(lignes());
-                          messager.showSnackBar(const SnackBar(
-                              content: Text('CSV copié : collez-le dans Excel')));
-                        },
-                      ),
-                    ),
-                  ]),
-                            ]),
+                          child: CarteFeuille(
+                            presents: nbPresents,
+                            total: d.etudiants.length,
+                            onPdf: () => ExportService.partagerPdf(
+                                titre, lignes(), 'feuille_${d.seance.id}.pdf'),
+                            onCsv: () async {
+                              final messager = ScaffoldMessenger.of(context);
+                              await ExportService.copierCsv(lignes());
+                              messager.showSnackBar(const SnackBar(
+                                  content: Text(
+                                      'CSV copié : collez-le dans Excel')));
+                            },
                           ),
                         ),
                         if (d.etudiants.isEmpty)
@@ -259,37 +228,33 @@ class _FeuilleAppelScreenState extends State<FeuilleAppelScreen> {
                       ]),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                  child: Column(children: [
-                    Row(children: [
-                      Expanded(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+                  child: Row(children: [
+                    BoutonRond(
+                      icone: Icons.mic_none_rounded,
+                      label: 'Appel vocal',
+                      onPressed: () => Navigator.pushNamed(
+                          context, AppRoutes.appelVocal,
+                          arguments: d.seance.id),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Reflet(
                         child: CustomButton(
-                          label: 'Vocal',
-                          icon: Icons.mic,
-                          outlined: true,
-                          onPressed: () => Navigator.pushNamed(
-                              context, AppRoutes.appelVocal,
-                              arguments: d.seance.id),
+                          label: 'Enregistrer',
+                          isLoading: _enregistrement,
+                          onPressed: () => _enregistrer(d, enregistres),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: CustomButton(
-                          label: 'Visages',
-                          icon: Icons.face,
-                          onPressed: () => Navigator.pushNamed(
-                              context, AppRoutes.appelVisage,
-                              arguments: d.seance.id),
-                        ),
-                      ),
-                    ]),
-                    const SizedBox(height: 10),
-                    Reflet(
-                      child: CustomButton(
-                        label: 'Enregistrer',
-                        isLoading: _enregistrement,
-                        onPressed: () => _enregistrer(d, enregistres),
-                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    BoutonRond(
+                      icone: Icons.face_retouching_natural,
+                      label: 'Appel par visages',
+                      plein: true,
+                      onPressed: () => Navigator.pushNamed(
+                          context, AppRoutes.appelVisage,
+                          arguments: d.seance.id),
                     ),
                   ]),
                 ),
