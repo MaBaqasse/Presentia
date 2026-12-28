@@ -28,7 +28,7 @@ def _app(avec_enseignant: bool = True) -> TestClient:
 
 @pytest.fixture
 def texte_entendu(monkeypatch):
-    monkeypatch.setattr(routes_vocal, "transcrire", lambda octets: "Idrissi Salma, présent.")
+    monkeypatch.setattr(routes_vocal, "transcrire", lambda octets, noms=None: "Idrissi Salma, présent.")
 
 
 def test_reponse_normale(texte_entendu):
@@ -53,7 +53,7 @@ def test_groupe_illisible_donne_422(texte_entendu, groupe):
 
 
 def test_audio_invalide_donne_422(monkeypatch):
-    def refuser(octets):
+    def refuser(octets, noms=None):
         raise AudioInvalide("Fichier audio illisible : envoyez un fichier WAV.")
 
     monkeypatch.setattr(routes_vocal, "transcrire", refuser)
@@ -62,7 +62,7 @@ def test_audio_invalide_donne_422(monkeypatch):
 
 
 def test_panne_de_whisper_donne_500(monkeypatch):
-    def planter(octets):
+    def planter(octets, noms=None):
         raise RuntimeError("modèle absent")
 
     monkeypatch.setattr(routes_vocal, "transcrire", planter)
