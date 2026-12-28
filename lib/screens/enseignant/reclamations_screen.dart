@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/widgets/decor.dart';
 import 'package:provider/provider.dart';
 import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
-import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/status_chip.dart';
 import 'package:presentia/models/reclamation.dart';
@@ -101,8 +101,13 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
                   child: SegmentedButton<bool>(
                     showSelectedIcon: false,
                     style: SegmentedButton.styleFrom(
-                      selectedBackgroundColor: AppColors.primary,
-                      selectedForegroundColor: Colors.white,
+                      backgroundColor: const Color(0xFFEDE9FE),
+                      foregroundColor: const Color(0xFF7C6A9F),
+                      selectedBackgroundColor: Colors.white,
+                      selectedForegroundColor: const Color(0xFF5B21B6),
+                      side: const BorderSide(
+                          color: Color(0xFFEDE9FE), width: 4),
+                      minimumSize: const Size(0, 48),
                     ),
                     segments: [
                       ButtonSegment(
@@ -122,7 +127,19 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
                 child: ListView(children: [
                   if (visibles.isEmpty) const EtatVide('Aucune réclamation'),
                   for (final r in visibles)
-                    _Carte(key: ValueKey(r.id), r: r, onTraiter: _traiter),
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey(r.id),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: const Duration(milliseconds: 500),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, v, child) => Opacity(
+                        opacity: v,
+                        child: Transform.translate(
+                            offset: Offset(0, 30 * (1 - v)), child: child),
+                      ),
+                      child: _Carte(
+                          key: ValueKey(r.id), r: r, onTraiter: _traiter),
+                    ),
                 ]),
               ),
             ]);
@@ -177,18 +194,36 @@ class _CarteState extends State<_Carte> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  Pastille(texte: initiales),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(nom, style: styleTitre)),
-                  switch (r.statut) {
-                    StatutReclamation.enAttente => const StatusChip(
-                        type: StatusType.pending, label: 'En attente'),
-                    StatutReclamation.acceptee => const StatusChip(
-                        type: StatusType.present, label: 'Acceptée'),
-                    StatutReclamation.refusee => const StatusChip(
-                        type: StatusType.absent, label: 'Refusée'),
-                  },
+                  Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                        shape: BoxShape.circle, gradient: degradeViolet),
+                    child: Text(initiales.toUpperCase(),
+                        style: const TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(nom, style: styleTitre),
+                        const SizedBox(height: 6),
+                        switch (r.statut) {
+                          StatutReclamation.enAttente => const StatusChip(
+                              type: StatusType.pending, label: 'En attente'),
+                          StatutReclamation.acceptee => const StatusChip(
+                              type: StatusType.present, label: 'Acceptée'),
+                          StatutReclamation.refusee => const StatusChip(
+                              type: StatusType.absent, label: 'Refusée'),
+                        },
+                      ],
+                    ),
+                  ),
                 ]),
+                const SizedBox(height: 14),
                 if (ctx != null)
                   Text('${ctx.module}'
                       '${ctx.date != null ? ' · ${formaterDate(ctx.date!)}' : ''}'),
@@ -208,7 +243,6 @@ class _CarteState extends State<_Carte> {
                     Expanded(
                       child: CustomButton(
                         label: 'Accepter',
-                        color: AppColors.present,
                         onPressed: () => widget.onTraiter(r,
                             StatutReclamation.acceptee, _reponse.text.trim()),
                       ),
@@ -217,7 +251,7 @@ class _CarteState extends State<_Carte> {
                     Expanded(
                       child: CustomButton(
                         label: 'Refuser',
-                        color: AppColors.absent,
+                        outlined: true,
                         onPressed: () => widget.onTraiter(r,
                             StatutReclamation.refusee, _reponse.text.trim()),
                       ),

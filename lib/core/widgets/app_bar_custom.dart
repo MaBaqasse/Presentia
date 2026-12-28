@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/widgets/decor.dart';
 import 'package:presentia/core/widgets/logout_button.dart';
 
 /// Barre de titre bleue commune à tous les écrans.
@@ -37,6 +38,7 @@ class AppBarCustom extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
+      flexibleSpace: const DegradeEntete(),
       title: Text(title),
       actions: [...?actions, if (showLogout) const LogoutButton()],
       automaticallyImplyLeading: showBackButton,

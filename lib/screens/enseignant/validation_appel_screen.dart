@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/widgets/decor.dart';
 import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
@@ -171,12 +172,39 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
                         color: AppColors.pending, fontWeight: FontWeight.bold),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text(
-                  '${nb('reconnu')} reconnus · ${nb('aVerifier')} à vérifier · '
-                  '${nb('nonReconnu') + nb('sansPhoto') + nb('nonTraite')} à décider',
-                  style: styleTitre,
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(children: [
+                    SizedBox(
+                      width: 72,
+                      height: 72,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(
+                            begin: 0,
+                            end: args.lignes.isEmpty
+                                ? 0
+                                : nb('reconnu') / args.lignes.length),
+                        duration: const Duration(milliseconds: 1200),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, v, __) => CircularProgressIndicator(
+                          value: v,
+                          strokeWidth: 9,
+                          strokeCap: StrokeCap.round,
+                          backgroundColor: const Color(0xFFEDE9FE),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                    Expanded(
+                      child: Text(
+                        '${nb('reconnu')} reconnus\n'
+                        '${nb('aVerifier')} à vérifier\n'
+                        '${nb('nonReconnu') + nb('sansPhoto') + nb('nonTraite')} à décider',
+                        style: styleTitre.copyWith(height: 1.6),
+                      ),
+                    ),
+                  ]),
                 ),
               ),
               if (args.visagesNonIdentifies > 0)
@@ -229,8 +257,16 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Pastille(
-                texte: u != null ? '${u.prenom[0]}${u.nom[0]}' : '?'),
+            Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                  shape: BoxShape.circle, gradient: degradeViolet),
+              child: Text(u != null ? '${u.prenom[0]}${u.nom[0]}' : '?',
+                  style: const TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w800)),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/widgets/decor.dart';
 import 'package:provider/provider.dart';
 
 import 'package:presentia/core/widgets/logout_button.dart';
@@ -114,6 +115,7 @@ class AdminAppBar extends StatelessWidget implements PreferredSizeWidget {
         Theme.of(context).appBarTheme.foregroundColor ?? Colors.white;
 
     return AppBar(
+      flexibleSpace: const DegradeEntete(),
       toolbarHeight: 76,
       centerTitle: false,
       automaticallyImplyLeading: showBackButton,

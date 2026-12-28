@@ -103,37 +103,99 @@ class _SeancesScreenState extends State<SeancesScreen> {
                           ),
                         ),
                     ],
-                    for (var i = 0; i < seances.length; i++) ...[
-                      if (i == 0 || seances[i].date != seances[i - 1].date)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                          child: Text(formaterDate(seances[i].date),
-                              style: styleTitre),
+                    for (var i = 0; i < seances.length; i++)
+                      TweenAnimationBuilder<double>(
+                        key: ValueKey(seances[i].id),
+                        tween: Tween(begin: 0, end: 1),
+                        duration: Duration(
+                            milliseconds: 400 + 120 * (i < 6 ? i : 6)),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, v, child) => Opacity(
+                          opacity: v,
+                          child: Transform.translate(
+                              offset: Offset(0, 30 * (1 - v)), child: child),
                         ),
-                      Card(
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.all(12),
-                          leading: const Pastille(icone: Icons.event_note),
-                          title: Text(
+                        child: _CarteSeance(
+                          titre:
                               '${modules[seances[i].moduleId] ?? seances[i].moduleId} – '
                               '${groupes[seances[i].groupeId] ?? seances[i].groupeId}',
-                              style: styleTitre),
-                          subtitle: Text(seances[i].horaire),
-                          trailing: CustomButton(
-                            label: 'Ouvrir',
-                            fullWidth: false,
-                            onPressed: () => Navigator.pushNamed(
-                                context, AppRoutes.feuilleAppel,
-                                arguments: seances[i].id),
-                          ),
+                          date: formaterDate(seances[i].date),
+                          horaire: seances[i].horaire,
+                          ouvrir: () => Navigator.pushNamed(
+                              context, AppRoutes.feuilleAppel,
+                              arguments: seances[i].id),
                         ),
                       ),
-                    ],
                   ],
                 );
               },
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _CarteSeance extends StatelessWidget {
+  const _CarteSeance({
+    required this.titre,
+    required this.date,
+    required this.horaire,
+    required this.ouvrir,
+  });
+
+  final String titre, date, horaire;
+  final VoidCallback ouvrir;
+
+  @override
+  Widget build(BuildContext context) {
+    const gris = TextStyle(
+        color: Color(0xFF7C6A9F), fontWeight: FontWeight.w600, height: 1.5);
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(26),
+        side: const BorderSide(color: Color(0xFFE4DCFB)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEDE9FE),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Icon(Icons.calendar_month_outlined,
+                      color: Color(0xFF7C3AED)),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(titre,
+                          style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF2E1065))),
+                      const SizedBox(height: 4),
+                      Text(date, style: gris),
+                      Text(horaire, style: gris),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            CustomButton(label: 'Ouvrir  ›', onPressed: ouvrir),
+          ],
         ),
       ),
     );

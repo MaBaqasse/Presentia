@@ -95,8 +95,18 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
             final c = snap.data!.contexte;
             return Form(
               key: _cle,
-              child: ListView(padding: const EdgeInsets.all(16), children: [
+              child: ListView(padding: const EdgeInsets.all(20), children: [
+                const Center(
+                  child: CircleAvatar(
+                    radius: 36,
+                    backgroundColor: Color(0xFFEDE9FE),
+                    child: Icon(Icons.edit_note,
+                        size: 38, color: Color(0xFF7C3AED)),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Text(
+                    textAlign: TextAlign.center,
                     '${c.module}${c.date == null ? '' : ' · ${c.date!.day.toString().padLeft(2, '0')}/${c.date!.month.toString().padLeft(2, '0')}/${c.date!.year}'}',
                     style: styleTitre),
                 const SizedBox(height: 16),

@@ -57,7 +57,19 @@ class _CustomTextFieldState extends State<CustomTextField> {
       decoration: InputDecoration(
         labelText: widget.label,
         hintText: widget.hint,
-        prefixIcon: widget.icon == null ? null : Icon(widget.icon),
+        prefixIcon: widget.icon == null
+            ? null
+            : Container(
+                margin: const EdgeInsets.all(6),
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEDE9FE),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(widget.icon,
+                    size: 20, color: const Color(0xFF5B21B6)),
+              ),
         suffixIcon: widget.obscureText
             ? IconButton(
                 icon: Icon(_hidden ? Icons.visibility_off : Icons.visibility),

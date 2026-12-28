@@ -140,8 +140,12 @@ class _MesAbsencesScreenState extends State<MesAbsencesScreen> {
                     if (modules.isNotEmpty) _choixModule(modules),
                     if (liste.isEmpty) const EtatVide('Aucune absence'),
                     for (final x in visibles)
-                      _CarteAbsence(
-                          key: ValueKey(x.id), absence: x, reclamation: recl[x.id]),
+                      _entree(
+                          ValueKey('a_${x.id}'),
+                          _CarteAbsence(
+                              key: ValueKey(x.id),
+                              absence: x,
+                              reclamation: recl[x.id])),
                   ],
                 );
               },
@@ -190,8 +194,9 @@ class _CarteAbsenceState extends State<_CarteAbsence> {
     }
 
     return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: FutureBuilder<ContexteReclamation>(
           future: _ctx,
           builder: (context, snap) {
@@ -200,7 +205,16 @@ class _CarteAbsenceState extends State<_CarteAbsence> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    const Pastille(icone: Icons.event_busy),
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEDE9FE),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(Icons.event_busy_outlined,
+                          color: Color(0xFF7C3AED)),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -220,8 +234,7 @@ class _CarteAbsenceState extends State<_CarteAbsence> {
                   if (peutReclamer) ...[
                     const SizedBox(height: 12),
                     CustomButton(
-                      label: 'Réclamer',
-                      outlined: true,
+                      label: 'Réclamer  ›',
                       onPressed: () => Navigator.pushNamed(
                           context, AppRoutes.reclamationForm,
                           arguments: a.id),
@@ -234,3 +247,17 @@ class _CarteAbsenceState extends State<_CarteAbsence> {
     );
   }
 }
+
+/// Apparition en glissant vers le haut.
+Widget _entree(Key cle, Widget enfant) => TweenAnimationBuilder<double>(
+      key: cle,
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 550),
+      curve: Curves.easeOutCubic,
+      builder: (_, v, child) => Opacity(
+        opacity: v,
+        child:
+            Transform.translate(offset: Offset(0, 30 * (1 - v)), child: child),
+      ),
+      child: enfant,
+    );

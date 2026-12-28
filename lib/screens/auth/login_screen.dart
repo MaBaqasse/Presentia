@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/decor.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
 import 'package:presentia/services/auth_service.dart';
@@ -65,54 +66,58 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: GestureDetector(
-                        onLongPress: () => afficherReglagesServeur(context),
-                        child: Image.asset(
-                          'assets/images/logo.png',
-                          width: 160,
-                          height: 160,
+      body: SingleChildScrollView(
+        child: Stack(
+          children: [
+            const SizedBox(
+              height: 340,
+              width: double.infinity,
+              child: DegradeEntete(),
+            ),
+            SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Form(
+                      key: _formKey,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: 1),
+                        duration: const Duration(milliseconds: 700),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, v, child) => Opacity(
+                          opacity: v,
+                          child: Transform.translate(
+                              offset: Offset(0, 30 * (1 - v)), child: child),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Présentia',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'L’appel intelligent, par la voix ou le visage.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.neutral),
-                    ),
-                    const SizedBox(height: 32),
-                    const Text(
-                      'Bienvenue',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            GestureDetector(
+                              onLongPress: () =>
+                                  afficherReglagesServeur(context),
+                              child: Image.asset('assets/images/logo.png',
+                                  width: 96, height: 96),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text('Bienvenue',
+                                style: TextStyle(
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white)),
+                            const Text('Connectez-vous à votre compte',
+                                style: TextStyle(color: Colors.white70)),
+                            const SizedBox(height: 24),
+                            Card(
+                              margin: EdgeInsets.zero,
+                              elevation: 10,
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
                     CustomTextField(
                       label: 'E-mail',
                       controller: _emailCtrl,
@@ -175,17 +180,40 @@ class _LoginScreenState extends State<LoginScreen> {
                               context, AppRoutes.motDePasseOublie),
                       child: const Text('Mot de passe oublié ?'),
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Rôle détecté automatiquement',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.neutral, fontSize: 13),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 40),
+                            const Center(
+                              child: Chip(
+                                avatar: Icon(Icons.auto_awesome,
+                                    size: 16, color: AppColors.primary),
+                                label: Text('Rôle détecté automatiquement'),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            const Center(
+                              child: Text('Présentia',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.primaryDark)),
+                            ),
+                            const Center(
+                              child: Text(
+                                  'L’appel intelligent par la voix ou le visage',
+                                  style: TextStyle(
+                                      fontSize: 12, color: AppColors.neutral)),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

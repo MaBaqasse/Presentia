@@ -20,6 +20,48 @@ class _EnseignantShellState extends State<EnseignantShell> {
     return MaterialPageRoute(builder: builder, settings: settings);
   }
 
+  Widget _onglet(int i, IconData icone, String texte) {
+    final actif = i == _index;
+    final couleur = actif ? const Color(0xFF5B21B6) : const Color(0xFF7C6A9F);
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          if (actif) {
+            _cles[i].currentState?.popUntil((r) => r.isFirst);
+          } else {
+            setState(() => _index = i);
+          }
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: actif ? const Color(0xFFEDE9FE) : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            AnimatedScale(
+              scale: actif ? 1.15 : 1,
+              duration: const Duration(milliseconds: 300),
+              child: Icon(icone, color: couleur),
+            ),
+            const SizedBox(height: 4),
+            Text(texte,
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: couleur)),
+            const SizedBox(height: 4),
+            CircleAvatar(
+                radius: 3,
+                backgroundColor: actif ? couleur : Colors.transparent),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -45,22 +87,19 @@ class _EnseignantShellState extends State<EnseignantShell> {
               onGenerateRoute: _route,
             ),
         ]),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) {
-            if (i == _index) {
-              _cles[i].currentState?.popUntil((r) => r.isFirst);
-            } else {
-              setState(() => _index = i);
-            }
-          },
-          destinations: const [
-            NavigationDestination(
-                icon: Icon(Icons.event_note), label: 'Mes séances'),
-            NavigationDestination(
-                icon: Icon(Icons.mark_email_unread_outlined),
-                label: 'Réclamations'),
-          ],
+        bottomNavigationBar: Material(
+          color: Colors.white,
+          elevation: 8,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+              child: Row(children: [
+                _onglet(0, Icons.calendar_month_outlined, 'Mes séances'),
+                const SizedBox(width: 8),
+                _onglet(1, Icons.inbox_outlined, 'Réclamations'),
+              ]),
+            ),
+          ),
         ),
       ),
     );

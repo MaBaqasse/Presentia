@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/widgets/decor.dart';
 import 'package:provider/provider.dart';
 
 import 'package:presentia/core/theme/app_colors.dart';
@@ -80,7 +81,15 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Icon(Icons.lock_reset, size: 64, color: AppColors.primary),
+          const Center(
+            child: Orbite(
+              child: CircleAvatar(
+                radius: 48,
+                backgroundColor: Color(0xFF6D28D9),
+                child: Icon(Icons.lock_reset, size: 52, color: Colors.white),
+              ),
+            ),
+          ),
           const SizedBox(height: 16),
           const Text(
             'Saisissez l’e-mail de votre compte. Nous vous enverrons un lien '

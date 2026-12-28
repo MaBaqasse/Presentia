@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:presentia/core/widgets/decor.dart';
 import 'package:presentia/core/api/api_client.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
@@ -188,6 +189,11 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
     return '$m:$s';
   }
 
+  /// Le halo ne s'anime que pendant l'enregistrement.
+  Widget _halo(Widget micro) => _enCours
+      ? Orbite(child: micro)
+      : SizedBox(width: 210, height: 210, child: Center(child: micro));
+
   @override
   Widget build(BuildContext context) {
     final seanceId = AppRoutes.lireArgument<String>(context);
@@ -227,28 +233,21 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
                   ),
                 ),
                 const Spacer(),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  width: _enCours ? 200 : 170,
-                  height: _enCours ? 200 : 170,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.accent.withValues(alpha: 0.15),
-                  ),
-                  child: Center(
-                    child: Material(
-                      color: AppColors.accent,
-                      shape: const CircleBorder(),
-                      elevation: 4,
+                _halo(
+                  Material(
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    elevation: 8,
+                    child: Ink(
+                      decoration: const BoxDecoration(gradient: degradeViolet),
                       child: InkWell(
-                        customBorder: const CircleBorder(),
                         onTap: _basculer,
                         child: SizedBox(
-                          width: 120,
-                          height: 120,
+                          width: 130,
+                          height: 130,
                           child: Icon(
                             _enCours ? Icons.stop : Icons.mic,
-                            size: 56,
+                            size: 58,
                             color: Colors.white,
                           ),
                         ),

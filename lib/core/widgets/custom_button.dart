@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/decor.dart';
 
 /// Bouton standard de l'application.
 /// Exemple : CustomButton(label: 'Se connecter', onPressed: _seConnecter)
@@ -64,7 +65,18 @@ class CustomButton extends StatelessWidget {
           )
         : ElevatedButton(
             onPressed: onTap,
-            style: c == null ? null : ElevatedButton.styleFrom(backgroundColor: c),
+            style: c != null
+                ? ElevatedButton.styleFrom(backgroundColor: c)
+                : onTap == null
+                    ? null
+                    : ElevatedButton.styleFrom(
+                        backgroundBuilder: (_, __, enfant) => Ink(
+                          decoration:
+                              const BoxDecoration(gradient: degradeViolet),
+                          child: enfant,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                      ),
             child: content,
           );
 

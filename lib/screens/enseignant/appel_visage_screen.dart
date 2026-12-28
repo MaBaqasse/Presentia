@@ -7,6 +7,7 @@ import 'package:presentia/core/api/api_client.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/core/widgets/decor.dart';
 import 'package:presentia/models/absence.dart';
 import 'package:presentia/models/utilisateur.dart';
 import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
@@ -40,14 +41,26 @@ class _AppelVisageScreenState extends State<AppelVisageScreen> {
           final liste = snap.data;
           if (liste == null) return const SizedBox.shrink();
           final avec = liste.where((e) => e.visageEnregistre).length;
-          return Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              '$avec étudiants avec photo · ${liste.length - avec} sans photo',
-              textAlign: TextAlign.center,
-              style: styleTitre,
-            ),
-          );
+          Widget tuile(int n, String texte) => Expanded(
+                child: Card(
+                  margin: const EdgeInsets.all(6),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(children: [
+                      Text('$n',
+                          style: const TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF5B21B6))),
+                      Text(texte, textAlign: TextAlign.center),
+                    ]),
+                  ),
+                ),
+              );
+          return Row(children: [
+            tuile(avec, 'étudiants avec photo'),
+            tuile(liste.length - avec, 'sans photo'),
+          ]);
         },
       );
 
@@ -113,52 +126,63 @@ class _AppelVisageScreenState extends State<AppelVisageScreen> {
       appBar: const EnseignantAppBar(
           titre: 'Appel par visages', sousTitre: 'Filmez la classe'),
       body: _analyse
-          ? const AnalyseProgression()
+          ? const Column(children: [
+              SizedBox(height: 24),
+              Orbite(
+                child: Icon(Icons.radar, size: 130, color: Color(0xFF7C3AED)),
+              ),
+              Expanded(child: AnalyseProgression()),
+            ])
           : Largeur(
         child: ListView(padding: const EdgeInsets.all(16), children: [
+          _compteurPhotos(),
+          const SizedBox(height: 16),
+          Center(
+            child: Orbite(
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => _choisir(ImageSource.camera),
+                  child: Ink(
+                    width: 156,
+                    height: 156,
+                    decoration: const BoxDecoration(
+                        shape: BoxShape.circle, gradient: degradeViolet),
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.face_retouching_natural,
+                            size: 60, color: Colors.white),
+                        SizedBox(height: 6),
+                        Text('Filmer la classe',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          CustomButton(
+            label: 'Choisir une vidéo',
+            icon: Icons.video_library_outlined,
+            outlined: true,
+            onPressed: () => _choisir(ImageSource.gallery),
+          ),
+          const SizedBox(height: 8),
+          Text(_video == null ? 'Aucune vidéo choisie' : _video!.name,
+              textAlign: TextAlign.center),
+          const SizedBox(height: 12),
           const Text(
             'Filmez la classe pendant 10 à 15 secondes, en balayant '
             'lentement les rangs, à 1,5 ou 2 mètres.',
+            textAlign: TextAlign.center,
             style: styleTitre,
           ),
-          _compteurPhotos(),
-          const SizedBox(height: 16),
-          Card(
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(children: [
-                Icon(_video == null ? Icons.videocam_outlined : Icons.movie,
-                    size: 56, color: AppColors.primary),
-                const SizedBox(height: 8),
-                Text(_video == null ? 'Aucune vidéo choisie' : _video!.name,
-                    textAlign: TextAlign.center),
-              ]),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(children: [
-            Expanded(
-              child: CustomButton(
-                label: 'Filmer la classe',
-                icon: Icons.videocam,
-                color: AppColors.accent,
-                onPressed:
-                    _analyse ? null : () => _choisir(ImageSource.camera),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: CustomButton(
-                label: 'Choisir une vidéo',
-                icon: Icons.video_library_outlined,
-                outlined: true,
-                onPressed:
-                    _analyse ? null : () => _choisir(ImageSource.gallery),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 20),
           for (final etape in const [
             'Extraction de 4 images nettes',
             'Détection des visages',

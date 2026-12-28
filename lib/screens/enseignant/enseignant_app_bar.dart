@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/widgets/decor.dart';
 import 'package:provider/provider.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/theme/app_colors.dart';
@@ -23,6 +24,7 @@ class EnseignantAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
+      flexibleSpace: const DegradeEntete(),
       toolbarHeight: 88,
       centerTitle: false,
       titleSpacing: 20,
@@ -96,8 +98,8 @@ class _MenuCompte extends StatelessWidget {
         padding: const EdgeInsets.only(right: 20),
         child: CircleAvatar(
           radius: 24,
-          backgroundColor: Colors.white24,
-          foregroundColor: Colors.white,
+          backgroundColor: Colors.white,
+          foregroundColor: const Color(0xFF5B21B6),
           child: Text('${nom[0]}${prenom[0]}',
               style: const TextStyle(fontWeight: FontWeight.bold)),
         ),
