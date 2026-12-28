@@ -2,11 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:presentia/core/widgets/decor.dart';
 import 'package:presentia/core/api/api_client.dart';
 import 'package:presentia/core/routes/app_routes.dart';
-import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/core/widgets/design.dart';
 import 'package:presentia/models/absence.dart';
 import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
@@ -189,74 +188,94 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
     return '$m:$s';
   }
 
-  /// Le halo ne s'anime que pendant l'enregistrement.
-  Widget _halo(Widget micro) => _enCours
-      ? Orbite(child: micro)
-      : SizedBox(width: 210, height: 210, child: Center(child: micro));
+  Widget _micro() {
+    final bouton = Container(
+      width: 150,
+      height: 150,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF7C3AED), Color(0xFF4C1AA8)],
+        ),
+        border: Border.all(color: Colors.white, width: 3),
+        boxShadow: ombreCarte,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: _basculer,
+          child: Icon(
+            _enCours ? Icons.stop : Icons.mic,
+            size: 64,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+    return _enCours
+        ? Pulsation(
+            child: Anneau(
+                duree: const Duration(milliseconds: 1400), child: bouton))
+        : Flottant(child: Anneau(child: bouton));
+  }
 
   @override
   Widget build(BuildContext context) {
     final seanceId = AppRoutes.lireArgument<String>(context);
     final texte = Theme.of(context).textTheme;
 
-    return Scaffold(
+    return DecorP3(
+      child: Scaffold(
       appBar: const EnseignantAppBar(
         titre: 'Appel vocal',
         sousTitre: 'Dictez les noms des étudiants',
       ),
       body: Largeur(
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                Card(
-                  margin: EdgeInsets.zero,
+          child: LayoutBuilder(
+            builder: (context, contraintes) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints:
+                    BoxConstraints(minHeight: contraintes.maxHeight),
+                child: IntrinsicHeight(
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
                       children: [
-                        const Icon(Icons.info_outline,
-                            color: AppColors.primaryDark),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Dites le nom de chaque étudiant, puis '
-                            '«\u00A0présent\u00A0» ou «\u00A0absent\u00A0». '
-                            'Exemple\u00A0: «\u00A0Idrissi Salma, présent\u00A0». '
-                            'Vous validerez avant tout enregistrement.',
-                            style: texte.bodyMedium,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                const Entree(
+                  child: Astuces([
+                    Astuce(Icons.record_voice_over_outlined, 'Dites le nom',
+                        'De chaque étudiant, un par un'),
+                    Astuce(Icons.rule, '«\u00A0Présent\u00A0» ou «\u00A0absent\u00A0»',
+                        'Juste après le nom'),
+                    Astuce(Icons.lightbulb_outline, 'Exemple',
+                        '«\u00A0Idrissi Salma, présent\u00A0»'),
+                    Astuce(Icons.verified_outlined, 'Vous validez',
+                        'Avant tout enregistrement'),
+                  ]),
                 ),
                 const Spacer(),
-                _halo(
-                  Material(
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    elevation: 8,
-                    child: Ink(
-                      decoration: const BoxDecoration(gradient: degradeViolet),
-                      child: InkWell(
-                        onTap: _basculer,
-                        child: SizedBox(
-                          width: 130,
-                          height: 130,
-                          child: Icon(
-                            _enCours ? Icons.stop : Icons.mic,
-                            size: 58,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                SizedBox(
+                  width: 210,
+                  height: 210,
+                  child: Center(child: _micro()),
                 ),
+                SizedBox(height: 36, child: _enCours ? const _Ondes() : null),
                 const SizedBox(height: 20),
-                Text(_chrono, style: texte.headlineMedium),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  transitionBuilder: (child, a) => FadeTransition(
+                    opacity: a,
+                    child: ScaleTransition(scale: a, child: child),
+                  ),
+                  child: Text(_chrono,
+                      key: ValueKey(_secondes),
+                      style: texte.headlineMedium?.copyWith(
+                          color: C.violetFonce, fontWeight: FontWeight.w800)),
+                ),
                 const SizedBox(height: 8),
                 Text(
                   _analyse
@@ -271,11 +290,7 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
                 ),
                 if (_erreur != null) ...[
                   const SizedBox(height: 12),
-                  Text(
-                    _erreur!,
-                    textAlign: TextAlign.center,
-                    style: texte.bodyMedium?.copyWith(color: AppColors.absent),
-                  ),
+                  Bandeau(_erreur!),
                 ],
                 const Spacer(),
                 CustomButton(
@@ -284,11 +299,40 @@ class _AppelVocalScreenState extends State<AppelVocalScreen> {
                   isLoading: _analyse,
                   onPressed: () => _analyser(seanceId),
                 ),
-              ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
-      ),
+      ),),
     );
   }
+}
+
+/// Barres sonores animées pendant l'enregistrement.
+class _Ondes extends StatelessWidget {
+  const _Ondes();
+
+  @override
+  Widget build(BuildContext context) => Boucle(
+        duree: const Duration(milliseconds: 900),
+        builder: (context, t) => Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < 9; i++)
+              Container(
+                width: 5,
+                height: 8 + 26 * (((t + i * 0.23) % 1) - 0.5).abs() * 2,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: C.violet,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+          ],
+        ),
+      );
 }

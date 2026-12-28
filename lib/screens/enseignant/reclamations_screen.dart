@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:presentia/core/widgets/decor.dart';
 import 'package:provider/provider.dart';
 import 'package:presentia/core/errors/message_erreur.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
-import 'package:presentia/core/widgets/status_chip.dart';
 import 'package:presentia/models/reclamation.dart';
-import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/screens/enseignant/seances_screen.dart';
 import 'package:presentia/services/auth_service.dart';
@@ -68,11 +66,11 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: const EnseignantAppBar(
+    return DecorP3(
+        child: Scaffold(
+      appBar: const EnTete(
         titre: 'Réclamations reçues',
         sousTitre: 'Demandes des étudiants',
-        avecCompte: true,
       ),
       body: Largeur(
         child: StreamBuilder<List<Reclamation>>(
@@ -95,50 +93,24 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
             final visibles = _traitees ? traitees : attente;
             return Column(children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      backgroundColor: const Color(0xFFEDE9FE),
-                      foregroundColor: const Color(0xFF7C6A9F),
-                      selectedBackgroundColor: Colors.white,
-                      selectedForegroundColor: const Color(0xFF5B21B6),
-                      side: const BorderSide(
-                          color: Color(0xFFEDE9FE), width: 4),
-                      minimumSize: const Size(0, 48),
-                    ),
-                    segments: [
-                      ButtonSegment(
-                          value: false,
-                          label: Text('En attente (${attente.length})')),
-                      ButtonSegment(
-                          value: true,
-                          label: Text('Traitées (${traitees.length})')),
-                    ],
-                    selected: {_traitees},
-                    onSelectionChanged: (v) =>
-                        setState(() => _traitees = v.first),
-                  ),
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+                child: SegmentGlissant<bool>(
+                  segments: [
+                    Segment(false, 'En attente (${attente.length})'),
+                    Segment(true, 'Traitées (${traitees.length})'),
+                  ],
+                  valeur: _traitees,
+                  onChanged: (v) => setState(() => _traitees = v),
                 ),
               ),
               Expanded(
                 child: ListView(children: [
                   if (visibles.isEmpty) const EtatVide('Aucune réclamation'),
-                  for (final r in visibles)
-                    TweenAnimationBuilder<double>(
-                      key: ValueKey(r.id),
-                      tween: Tween(begin: 0, end: 1),
-                      duration: const Duration(milliseconds: 500),
-                      curve: Curves.easeOutCubic,
-                      builder: (_, v, child) => Opacity(
-                        opacity: v,
-                        child: Transform.translate(
-                            offset: Offset(0, 30 * (1 - v)), child: child),
-                      ),
-                      child: _Carte(
-                          key: ValueKey(r.id), r: r, onTraiter: _traiter),
+                  for (var i = 0; i < visibles.length; i++)
+                    Entree(
+                      key: ValueKey(visibles[i].id),
+                      rang: i,
+                      child: _Carte(r: visibles[i], onTraiter: _traiter),
                     ),
                 ]),
               ),
@@ -146,12 +118,12 @@ class _ReclamationsScreenState extends State<ReclamationsScreen> {
           },
         ),
       ),
-    );
+    ));
   }
 }
 
 class _Carte extends StatefulWidget {
-  const _Carte({super.key, required this.r, required this.onTraiter});
+  const _Carte({required this.r, required this.onTraiter});
   final Reclamation r;
   final Future<void> Function(Reclamation, StatutReclamation, String)
       onTraiter;
@@ -176,10 +148,9 @@ class _CarteState extends State<_Carte> {
     final Object? justificatif = r.justificatif;
     final Object? reponse = r.reponse;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: FutureBuilder<ContexteReclamation>(
+    return CarteVerre(
+      padding: const EdgeInsets.all(16),
+      child: FutureBuilder<ContexteReclamation>(
           future: _contexte,
           builder: (context, snap) {
             final ctx = snap.data;
@@ -194,39 +165,37 @@ class _CarteState extends State<_Carte> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                        shape: BoxShape.circle, gradient: degradeViolet),
-                    child: Text(initiales.toUpperCase(),
-                        style: const TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.w800)),
-                  ),
-                  const SizedBox(width: 14),
+                  Halo(texte: initiales),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(nom, style: styleTitre),
-                        const SizedBox(height: 6),
-                        switch (r.statut) {
-                          StatutReclamation.enAttente => const StatusChip(
-                              type: StatusType.pending, label: 'En attente'),
-                          StatutReclamation.acceptee => const StatusChip(
-                              type: StatusType.present, label: 'Acceptée'),
-                          StatutReclamation.refusee => const StatusChip(
-                              type: StatusType.absent, label: 'Refusée'),
-                        },
-                      ],
-                    ),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(nom,
+                              style: TextStyle(
+                                  color: C.texte,
+                                  fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 4),
+                          switch (r.statut) {
+                            StatutReclamation.enAttente => const Puce(
+                                'En attente',
+                                icone: Icons.schedule),
+                            StatutReclamation.acceptee => const Puce('Acceptée',
+                                forte: true, icone: Icons.check),
+                            StatutReclamation.refusee =>
+                              const Puce('Refusée', icone: Icons.close),
+                          },
+                        ]),
                   ),
                 ]),
-                const SizedBox(height: 14),
-                if (ctx != null)
-                  Text('${ctx.module}'
-                      '${ctx.date != null ? ' · ${formaterDate(ctx.date!)}' : ''}'),
+                if (ctx != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                      '${ctx.module}'
+                      '${ctx.date != null ? ' · ${formaterDate(ctx.date!)}' : ''}',
+                      style: TextStyle(
+                          color: C.doux, fontWeight: FontWeight.w700)),
+                ],
                 const SizedBox(height: 8),
                 Text('Motif : ${r.motif}'),
                 if (justificatif != null && '$justificatif'.isNotEmpty)
@@ -243,6 +212,7 @@ class _CarteState extends State<_Carte> {
                     Expanded(
                       child: CustomButton(
                         label: 'Accepter',
+                        icon: Icons.check,
                         onPressed: () => widget.onTraiter(r,
                             StatutReclamation.acceptee, _reponse.text.trim()),
                       ),
@@ -251,6 +221,7 @@ class _CarteState extends State<_Carte> {
                     Expanded(
                       child: CustomButton(
                         label: 'Refuser',
+                        icon: Icons.close,
                         outlined: true,
                         onPressed: () => widget.onTraiter(r,
                             StatutReclamation.refusee, _reponse.text.trim()),
@@ -263,7 +234,6 @@ class _CarteState extends State<_Carte> {
             );
           },
         ),
-      ),
     );
   }
 }

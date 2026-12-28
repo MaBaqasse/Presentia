@@ -7,7 +7,7 @@ import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/models/seance.dart';
-import 'package:presentia/screens/enseignant/enseignant_app_bar.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 import 'package:presentia/screens/enseignant/enseignant_widgets.dart';
 import 'package:presentia/services/auth_service.dart';
 import 'package:presentia/services/seance_service.dart';
@@ -53,15 +53,23 @@ class _SeancesScreenState extends State<SeancesScreen> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// TODO : logique d'ajout à faire dans une branche séparée.
+  void _ajouterSeance() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(
+          content: Text('Ajout de séance : bientôt disponible.')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final enseignantId = context.read<AuthService>().utilisateur?.id ?? '';
 
-    return Scaffold(
-      appBar: const EnseignantAppBar(
+    return DecorP3(
+        child: Scaffold(
+      appBar: const EnTete(
         titre: 'Mes séances',
         sousTitre: 'Appels et présences',
-        avecCompte: true,
       ),
       body: Largeur(
         child: FutureBuilder<List<Map<String, String>>>(
@@ -90,6 +98,14 @@ class _SeancesScreenState extends State<SeancesScreen> {
                 return ListView(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
+                      child: CustomButton(
+                        label: 'Ajouter une séance',
+                        icon: Icons.add,
+                        onPressed: _ajouterSeance,
+                      ),
+                    ),
                     if (seances.isEmpty) ...[
                       const EtatVide('Aucune séance'),
                       if (kDebugMode)
@@ -104,27 +120,9 @@ class _SeancesScreenState extends State<SeancesScreen> {
                         ),
                     ],
                     for (var i = 0; i < seances.length; i++)
-                      TweenAnimationBuilder<double>(
-                        key: ValueKey(seances[i].id),
-                        tween: Tween(begin: 0, end: 1),
-                        duration: Duration(
-                            milliseconds: 400 + 120 * (i < 6 ? i : 6)),
-                        curve: Curves.easeOutCubic,
-                        builder: (_, v, child) => Opacity(
-                          opacity: v,
-                          child: Transform.translate(
-                              offset: Offset(0, 30 * (1 - v)), child: child),
-                        ),
-                        child: _CarteSeance(
-                          titre:
-                              '${modules[seances[i].moduleId] ?? seances[i].moduleId} – '
-                              '${groupes[seances[i].groupeId] ?? seances[i].groupeId}',
-                          date: formaterDate(seances[i].date),
-                          horaire: seances[i].horaire,
-                          ouvrir: () => Navigator.pushNamed(
-                              context, AppRoutes.feuilleAppel,
-                              arguments: seances[i].id),
-                        ),
+                      Entree(
+                        rang: i,
+                        child: _carte(context, seances[i], modules, groupes),
                       ),
                   ],
                 );
@@ -133,71 +131,47 @@ class _SeancesScreenState extends State<SeancesScreen> {
           },
         ),
       ),
-    );
+    ));
   }
-}
 
-class _CarteSeance extends StatelessWidget {
-  const _CarteSeance({
-    required this.titre,
-    required this.date,
-    required this.horaire,
-    required this.ouvrir,
-  });
-
-  final String titre, date, horaire;
-  final VoidCallback ouvrir;
-
-  @override
-  Widget build(BuildContext context) {
-    const gris = TextStyle(
-        color: Color(0xFF7C6A9F), fontWeight: FontWeight.w600, height: 1.5);
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(26),
-        side: const BorderSide(color: Color(0xFFE4DCFB)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEDE9FE),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Icon(Icons.calendar_month_outlined,
-                      color: Color(0xFF7C3AED)),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(titre,
-                          style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF2E1065))),
-                      const SizedBox(height: 4),
-                      Text(date, style: gris),
-                      Text(horaire, style: gris),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            CustomButton(label: 'Ouvrir  ›', onPressed: ouvrir),
-          ],
+  Widget _carte(BuildContext context, Seance s, Map<String, String> modules,
+      Map<String, String> groupes) {
+    return CarteVerre(
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+      child: Row(children: [
+        const Halo(icone: Icons.calendar_month_outlined),
+        const SizedBox(width: 12),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+                '${modules[s.moduleId] ?? s.moduleId} – '
+                '${groupes[s.groupeId] ?? s.groupeId}',
+                style: TextStyle(
+                    color: C.texte,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800)),
+            const SizedBox(height: 5),
+            Text(formaterDate(s.date),
+                style: TextStyle(
+                    color: C.doux,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700)),
+            Text(s.horaire,
+                style: TextStyle(
+                    color: C.doux,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700)),
+          ]),
         ),
-      ),
+        const SizedBox(width: 8),
+        CustomButton(
+          label: 'Ouvrir',
+          fullWidth: false,
+          onPressed: () => Navigator.pushNamed(context, AppRoutes.feuilleAppel,
+              arguments: s.id),
+        ),
+      ]),
     );
   }
 }

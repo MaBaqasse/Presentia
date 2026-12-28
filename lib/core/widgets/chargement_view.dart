@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/design.dart';
 
 /// Indicateur de chargement centré, avec un texte facultatif.
 /// Exemple : body: const ChargementView(message: 'Analyse en cours...')
@@ -15,10 +15,22 @@ class ChargementView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const CircularProgressIndicator(color: AppColors.primary),
+          const Anneau(
+            child: Pulsation(
+              child: SizedBox(
+                width: 46,
+                height: 46,
+                child: CircularProgressIndicator(
+                    color: C.violet, strokeWidth: 5),
+              ),
+            ),
+          ),
           if (message != null) ...[
             const SizedBox(height: 16),
-            Text(message!, textAlign: TextAlign.center),
+            Text(message!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: C.doux, fontWeight: FontWeight.w700)),
           ],
         ],
       ),

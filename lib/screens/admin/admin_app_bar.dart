@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:presentia/core/widgets/decor.dart';
 import 'package:provider/provider.dart';
 
-import 'package:presentia/core/widgets/logout_button.dart';
+import 'package:presentia/core/widgets/design.dart';
+import 'package:presentia/core/widgets/carte_compte.dart';
 import 'package:presentia/services/auth_service.dart';
 
-/// En-tête de l'espace administrateur : barre bleue unie (couleurs du thème),
+/// En-tête de l'espace administrateur : violet à bas arrondi,
 /// titre aligné à gauche, sous-titre, et à droite (si showLogout: true) une
-/// pastille avec les initiales de l'admin. Au clic : menu avec le nom, le rôle
-/// et « Se déconnecter ».
+/// pastille avec les initiales de l'admin. Au clic : carte du compte.
 /// Exemple : appBar: const AdminAppBar(title: 'Statistiques',
 ///   subtitle: 'Absences par module', showBackButton: false,
 ///   showLogout: true)
@@ -29,7 +28,7 @@ class AdminAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool showLogout;
 
   @override
-  Size get preferredSize => const Size.fromHeight(76);
+  Size get preferredSize => const Size.fromHeight(EnTete.hauteur);
 
   String _initiales(String? nomComplet) {
     final mots = (nomComplet ?? '')
@@ -42,68 +41,16 @@ class AdminAppBar extends StatelessWidget implements PreferredSizeWidget {
     return (mots.first[0] + mots.last[0]).toUpperCase();
   }
 
-  Widget _menuProfil(BuildContext context, Color couleurTexte) {
+  Widget _menuProfil(BuildContext context) {
     final nom = context.read<AuthService>().utilisateur?.nomComplet;
-
     return Padding(
-      padding: const EdgeInsets.only(right: 16, left: 4),
-      child: PopupMenuButton<String>(
-        tooltip: 'Mon compte',
-        position: PopupMenuPosition.under,
-        offset: const Offset(0, 8),
-        color: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        elevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        onSelected: (v) {
-          if (v == 'logout') confirmerDeconnexion(context);
-        },
-        itemBuilder: (_) => [
-          PopupMenuItem<String>(
-            enabled: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  nom ?? 'Administrateur',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                const Text(
-                  'Administrateur',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-              ],
-            ),
-          ),
-          const PopupMenuDivider(height: 1),
-          const PopupMenuItem<String>(
-            value: 'logout',
-            child: Row(
-              children: [
-                Icon(Icons.logout, size: 20, color: Colors.black87),
-                SizedBox(width: 12),
-                Text('Se déconnecter'),
-              ],
-            ),
-          ),
-        ],
-        child: CircleAvatar(
-          radius: 19,
-          backgroundColor: couleurTexte.withValues(alpha: 0.18),
-          child: Text(
-            _initiales(nom),
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: couleurTexte,
-            ),
-          ),
+      padding: const EdgeInsets.only(left: 4),
+      child: Tooltip(
+        message: 'Mon compte',
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => montrerCompte(context),
+          child: AvatarBlanc(_initiales(nom)),
         ),
       ),
     );
@@ -111,48 +58,13 @@ class AdminAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final couleurTexte =
-        Theme.of(context).appBarTheme.foregroundColor ?? Colors.white;
-
-    return AppBar(
-      flexibleSpace: const DegradeEntete(),
-      toolbarHeight: 76,
-      centerTitle: false,
-      automaticallyImplyLeading: showBackButton,
-      titleSpacing: showBackButton ? 0 : 20,
-      title: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
-              color: couleurTexte,
-            ),
-          ),
-          if (subtitle != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              subtitle!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-                color: couleurTexte.withValues(alpha: 0.8),
-              ),
-            ),
-          ],
-        ],
-      ),
+    return EnTete(
+      titre: title,
+      sousTitre: subtitle,
+      retour: showBackButton,
       actions: [
         ...?actions,
-        if (showLogout) _menuProfil(context, couleurTexte),
-        if (!showLogout) const SizedBox(width: 8),
+        if (showLogout) _menuProfil(context),
       ],
     );
   }

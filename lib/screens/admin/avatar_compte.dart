@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:presentia/core/widgets/design.dart';
 
 import 'package:presentia/core/theme/app_colors.dart';
 import 'package:presentia/models/utilisateur.dart';
@@ -44,9 +45,9 @@ class AvatarCompte extends StatelessWidget {
             ),
             child: Container(
               padding: const EdgeInsets.all(2),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white,
+                color: C.carte,
               ),
               child: CircleAvatar(
                 radius: radius,
@@ -74,7 +75,7 @@ class AvatarCompte extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: AppColors.present,
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
+                  border: Border.all(color: C.carte, width: 2),
                 ),
                 child: const Icon(Icons.face, size: 12, color: Colors.white),
               ),

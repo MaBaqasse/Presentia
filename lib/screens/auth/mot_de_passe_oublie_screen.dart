@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:presentia/core/widgets/decor.dart';
 import 'package:provider/provider.dart';
 
-import 'package:presentia/core/theme/app_colors.dart';
+import 'package:presentia/core/widgets/design.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
 import 'package:presentia/services/auth_service.dart';
@@ -60,19 +59,38 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const AppBarCustom(title: 'Mot de passe oublié'),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: _envoye ? _confirmation(context) : _formulaire(),
+      body: DecorP3(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Entree(
+                  child: CarteVerre(
+                    padding: const EdgeInsets.all(20),
+                    child: _envoye ? _confirmation(context) : _formulaire(),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _illustration(IconData icone) => Center(
+        child: Flottant(
+          child: Container(
+            width: 96,
+            height: 96,
+            decoration:
+                BoxDecoration(color: C.lav, shape: BoxShape.circle),
+            child: Icon(icone, size: 48, color: C.violet),
+          ),
+        ),
+      );
 
   Widget _formulaire() {
     return Form(
@@ -81,15 +99,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Center(
-            child: Orbite(
-              child: CircleAvatar(
-                radius: 48,
-                backgroundColor: Color(0xFF6D28D9),
-                child: Icon(Icons.lock_reset, size: 52, color: Colors.white),
-              ),
-            ),
-          ),
+          _illustration(Icons.lock_reset),
           const SizedBox(height: 16),
           const Text(
             'Saisissez l’e-mail de votre compte. Nous vous enverrons un lien '
@@ -99,6 +109,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
           const SizedBox(height: 24),
           CustomTextField(
             label: 'E-mail',
+            sansEtiquette: true,
             controller: _emailCtrl,
             icon: Icons.email_outlined,
             keyboardType: TextInputType.emailAddress,
@@ -112,24 +123,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
           ),
           if (_erreur != null) ...[
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.absent.withValues(alpha: 0.1),
-                border: Border.all(color: AppColors.absent),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.error_outline, color: AppColors.absent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(_erreur!,
-                        style: const TextStyle(color: AppColors.absent)),
-                  ),
-                ],
-              ),
-            ),
+            Bandeau(_erreur!),
           ],
           const SizedBox(height: 20),
           CustomButton(
@@ -147,8 +141,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Icon(Icons.mark_email_read_outlined,
-            size: 64, color: AppColors.primary),
+        _illustration(Icons.mark_email_read_outlined),
         const SizedBox(height: 16),
         const Text(
           'Si cette adresse correspond à un compte, un e-mail vient d’être '

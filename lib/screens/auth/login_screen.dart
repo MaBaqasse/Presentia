@@ -1,10 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'package:presentia/core/routes/app_routes.dart';
-import 'package:presentia/core/theme/app_colors.dart';
-import 'package:presentia/core/widgets/decor.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
+import 'package:presentia/core/widgets/design.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
 import 'package:presentia/services/auth_service.dart';
 import 'package:presentia/core/errors/message_erreur.dart';
@@ -66,60 +68,144 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SingleChildScrollView(
-        child: Stack(
-          children: [
-            const SizedBox(
-              height: 340,
-              width: double.infinity,
-              child: DegradeEntete(),
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: DecorP3(
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                _entete(context),
+                Transform.translate(
+                  offset: const Offset(0, -26),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: Entree(child: _formulaire(context)),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Form(
-                      key: _formKey,
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0, end: 1),
-                        duration: const Duration(milliseconds: 700),
-                        curve: Curves.easeOutCubic,
-                        builder: (_, v, child) => Opacity(
-                          opacity: v,
-                          child: Transform.translate(
-                              offset: Offset(0, 30 * (1 - v)), child: child),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            GestureDetector(
-                              onLongPress: () =>
-                                  afficherReglagesServeur(context),
-                              child: Image.asset('assets/images/logo.png',
-                                  width: 96, height: 96),
-                            ),
-                            const SizedBox(height: 16),
-                            const Text('Bienvenue',
-                                style: TextStyle(
-                                    fontSize: 32,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white)),
-                            const Text('Connectez-vous à votre compte',
-                                style: TextStyle(color: Colors.white70)),
-                            const SizedBox(height: 24),
-                            Card(
-                              margin: EdgeInsets.zero,
-                              elevation: 10,
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Logo et nom, centrés. Appui long sur le logo : réglages du serveur.
+  Widget _entete(BuildContext context) {
+    final haut = MediaQuery.paddingOf(context).top;
+    const sousTitre = 'L’appel intelligent, par la voix ou le visage';
+    return Boucle(
+      duree: const Duration(seconds: 5),
+      builder: (context, t) => ClipPath(
+        clipper: _Vague(t),
+        child: _fondEntete(context, haut, sousTitre),
+      ),
+    );
+  }
+
+  Widget _fondEntete(BuildContext context, double haut, String sousTitre) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(gradient: degradeEntete),
+      child: Stack(children: [
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: Stack(fit: StackFit.expand, children: [
+              Faisceau(couleur: Color(0x38FFFFFF)),
+              Etincelles(couleur: Color(0xFFFFFFFF), nombre: 14),
+            ]),
+          ),
+        ),
+        Positioned(
+          right: 12,
+          top: haut + 8,
+          child: const BoutonTheme(),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(24, haut + 44, 24, 66),
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(children: [
+              GestureDetector(
+                onLongPress: () => afficherReglagesServeur(context),
+                child: Flottant(
+                  child: Anneau(
+                    ecart: 10,
+                    child: Container(
+                      width: 108,
+                      height: 108,
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white,
+                        boxShadow: [
+                          BoxShadow(
+                              color: Color(0x99E9DDFF),
+                              blurRadius: 34,
+                              spreadRadius: 4),
+                        ],
+                      ),
+                      child: ClipOval(
+                        child: Image.asset('assets/images/logo.png'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              const Entree(
+                rang: 1,
+                child: Text(
+                  'Présentia',
+                  style: TextStyle(
+                    fontSize: 32,
+                    letterSpacing: 1,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              // Le texte s'écrit tout seul à l'ouverture.
+              TweenAnimationBuilder<int>(
+                tween: IntTween(begin: 0, end: sousTitre.length),
+                duration: const Duration(milliseconds: 1600),
+                builder: (context, n, _) => Text(
+                  sousTitre.substring(0, n),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: 13, color: Color(0xFFDDD6FE)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _formulaire(BuildContext context) {
+    return CarteVerre(
+      padding: const EdgeInsets.all(16),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+                    Text(
+                      'Connexion',
+                      style: TextStyle(
+                          color: C.texte,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 14),
                     CustomTextField(
                       label: 'E-mail',
+                      sansEtiquette: true,
                       controller: _emailCtrl,
                       icon: Icons.email_outlined,
                       keyboardType: TextInputType.emailAddress,
@@ -134,6 +220,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 12),
                     CustomTextField(
                       label: 'Mot de passe',
+                      sansEtiquette: true,
                       controller: _passwordCtrl,
                       icon: Icons.lock_outline,
                       obscureText: true,
@@ -144,78 +231,51 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     if (_erreur != null) ...[
                       const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.absent.withValues(alpha: 0.1),
-                          border: Border.all(color: AppColors.absent),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.error_outline,
-                                color: AppColors.absent),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _erreur!,
-                                style: const TextStyle(color: AppColors.absent),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      Bandeau(_erreur!),
                     ],
-                    const SizedBox(height: 20),
-                    CustomButton(
-                      label: 'Se connecter',
-                      isLoading: _chargement,
-                      onPressed: _seConnecter,
-                    ),
-                    const SizedBox(height: 4),
-                    TextButton(
-                      onPressed: _chargement
-                          ? null
-                          : () => Navigator.pushNamed(
-                              context, AppRoutes.motDePasseOublie),
-                      child: const Text('Mot de passe oublié ?'),
-                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 40),
-                            const Center(
-                              child: Chip(
-                                avatar: Icon(Icons.auto_awesome,
-                                    size: 16, color: AppColors.primary),
-                                label: Text('Rôle détecté automatiquement'),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            const Center(
-                              child: Text('Présentia',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.primaryDark)),
-                            ),
-                            const Center(
-                              child: Text(
-                                  'L’appel intelligent par la voix ou le visage',
-                                  style: TextStyle(
-                                      fontSize: 12, color: AppColors.neutral)),
-                            ),
-                          ],
-                        ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _chargement
+                            ? null
+                            : () => Navigator.pushNamed(
+                                context, AppRoutes.motDePasseOublie),
+                        child: const Text('Mot de passe oublié ?'),
                       ),
                     ),
-                  ),
-                ),
-              ),
-            ),
+                    const SizedBox(height: 6),
+                    Reflet(
+                      child: CustomButton(
+                        label: 'Se connecter',
+                        isLoading: _chargement,
+                        onPressed: _seConnecter,
+                      ),
+                    ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Bord bas en forme de vague qui ondule doucement.
+class _Vague extends CustomClipper<Path> {
+  _Vague(this.t);
+  final double t;
+
+  @override
+  Path getClip(Size taille) {
+    final chemin = Path()..lineTo(0, taille.height - 28);
+    for (var x = 0.0; x <= taille.width; x += 6) {
+      final angle = (x / taille.width + t) * 2 * math.pi;
+      chemin.lineTo(x, taille.height - 28 + 14 * math.sin(angle));
+    }
+    return chemin
+      ..lineTo(taille.width, taille.height - 28)
+      ..lineTo(taille.width, 0)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_Vague ancien) => ancien.t != t;
 }

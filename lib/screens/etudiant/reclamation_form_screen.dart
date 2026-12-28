@@ -3,8 +3,7 @@ import 'package:presentia/core/errors/message_erreur.dart';
 import 'package:presentia/core/widgets/chargement_view.dart';
 import 'package:presentia/core/widgets/erreur_view.dart';
 import 'package:presentia/core/routes/app_routes.dart';
-import 'package:presentia/core/theme/app_colors.dart';
-import 'package:presentia/core/widgets/app_bar_custom.dart';
+import 'package:presentia/screens/enseignant/design_p3.dart';
 import 'package:presentia/core/widgets/custom_button.dart';
 import 'package:presentia/core/widgets/custom_text_field.dart';
 import 'package:presentia/models/absence.dart';
@@ -76,8 +75,9 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
   @override
   Widget build(BuildContext context) {
     _cible ??= _charger(AppRoutes.lireArgument<String>(context));
-    return Scaffold(
-      appBar: const AppBarCustom(title: 'Nouvelle réclamation'),
+    return DecorP3(
+        child: Scaffold(
+      appBar: const EnTete(titre: 'Nouvelle réclamation'),
       body: Largeur(
         child: FutureBuilder<_Cible>(
           future: _cible,
@@ -95,20 +95,20 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
             final c = snap.data!.contexte;
             return Form(
               key: _cle,
-              child: ListView(padding: const EdgeInsets.all(20), children: [
-                const Center(
-                  child: CircleAvatar(
-                    radius: 36,
-                    backgroundColor: Color(0xFFEDE9FE),
-                    child: Icon(Icons.edit_note,
-                        size: 38, color: Color(0xFF7C3AED)),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                    textAlign: TextAlign.center,
+              child: ListView(padding: const EdgeInsets.all(16), children: [
+                CarteVerre(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(children: [
+                    const Halo(icone: Icons.event_busy),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
                     '${c.module}${c.date == null ? '' : ' · ${c.date!.day.toString().padLeft(2, '0')}/${c.date!.month.toString().padLeft(2, '0')}/${c.date!.year}'}',
-                    style: styleTitre),
+                    style: TextStyle(
+                        color: C.texte, fontWeight: FontWeight.bold)),
+                    ),
+                  ]),
+                ),
                 const SizedBox(height: 16),
                 CustomTextField(
                   label: 'Motif',
@@ -126,20 +126,22 @@ class _ReclamationFormScreenState extends State<ReclamationFormScreen> {
                   controller: _justificatif,
                 ),
                 const SizedBox(height: 24),
-                CustomButton(
-                  label: 'Envoyer',
-                  isLoading: _envoi,
-                  onPressed: () => _envoyer(a),
+                Reflet(
+                  child: CustomButton(
+                    label: 'Envoyer',
+                    isLoading: _envoi,
+                    onPressed: () => _envoyer(a),
+                  ),
                 ),
                 const SizedBox(height: 8),
-                const Text('Une réclamation par absence.',
+                Text('Une réclamation par absence.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.neutral, fontSize: 12)),
+                    style: TextStyle(color: C.doux, fontSize: 12)),
               ]),
             );
           },
         ),
       ),
-    );
+    ));
   }
 }

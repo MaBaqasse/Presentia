@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:presentia/core/routes/app_routes.dart';
+import 'package:presentia/core/widgets/design.dart';
 import 'package:presentia/screens/admin/affectations_screen.dart';
 import 'package:presentia/screens/admin/compte_form_screen.dart';
 import 'package:presentia/screens/admin/comptes_screen.dart';
@@ -47,12 +48,12 @@ class _AdminShellState extends State<AdminShell> {
     if (settings.name == AppRoutes.compteForm) {
       return MaterialPageRoute(
         settings: settings, // transmet les arguments à l'écran
-        builder: (_) => const CompteFormScreen(),
+        builder: (_) => const DecorP3(child: CompteFormScreen()),
       );
     }
     return MaterialPageRoute(
       settings: settings,
-      builder: (_) => _racine(i),
+      builder: (_) => DecorP3(child: _racine(i)),
     );
   }
 
@@ -95,25 +96,14 @@ class _AdminShellState extends State<AdminShell> {
               ),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: _choisir,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.people_outline),
-              selectedIcon: Icon(Icons.people),
-              label: 'Comptes',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.assignment_ind_outlined),
-              selectedIcon: Icon(Icons.assignment_ind),
-              label: 'Affectations',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.bar_chart_outlined),
-              selectedIcon: Icon(Icons.bar_chart),
-              label: 'Statistiques',
-            ),
+        bottomNavigationBar: BarreNav(
+          index: _index,
+          onChanged: _choisir,
+          libelles: true,
+          onglets: const [
+            Onglet(Icons.people_outline, 'Comptes'),
+            Onglet(Icons.assignment_ind_outlined, 'Affectations'),
+            Onglet(Icons.bar_chart_outlined, 'Statistiques'),
           ],
         ),
       ),
