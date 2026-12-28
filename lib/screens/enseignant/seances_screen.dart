@@ -1,3 +1,4 @@
+import 'package:presentia/screens/enseignant/nouvelle_seance.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -54,12 +55,7 @@ class _SeancesScreenState extends State<SeancesScreen> {
   }
 
   /// TODO : logique d'ajout à faire dans une branche séparée.
-  void _ajouterSeance() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(
-          content: Text('Ajout de séance : bientôt disponible.')));
-  }
+  Future<void> _ajouterSeance() => ouvrirNouvelleSeance(context);
 
   @override
   Widget build(BuildContext context) {

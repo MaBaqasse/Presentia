@@ -65,9 +65,10 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
 
   // Étudiants non cités : absents en un clic, corrigeables avant de valider.
   void _marquerAutresAbsents() {
+    final messager = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     final lignes = _args!.lignes;
     if (List.generate(lignes.length, _idDe).contains(null)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      messager.showSnackBar(const SnackBar(
           content: Text("Choisissez d'abord l'étudiant des lignes non identifiées.")));
       return;
     }
@@ -76,14 +77,20 @@ class _ValidationAppelScreenState extends State<ValidationAppelScreen> {
       final d = _decision(i);
       if (d != null) decides[_idDe(i)!] = d;
     }
+    var marques = 0;
     setState(() {
       for (var i = 0; i < lignes.length; i++) {
         // Une ligne « à vérifier » reste à la main de l'enseignant.
         if (_decision(i) == null && lignes[i].etat.name != 'aVerifier') {
           _choix[i] = decides[_idDe(i)] ?? StatutAbsence.absent;
+          marques++;
         }
       }
     });
+    messager.showSnackBar(SnackBar(
+        content: Text(marques == 0
+            ? 'Aucune ligne à compléter.'
+            : '$marques ligne(s) complétée(s).')));
   }
 
   Future<void> _valider() async {
