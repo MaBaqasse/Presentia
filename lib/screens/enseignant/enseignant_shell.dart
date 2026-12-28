@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:presentia/core/routes/app_routes.dart';
 import 'package:presentia/core/widgets/carte_compte.dart';
 import 'package:presentia/screens/enseignant/design_p3.dart';
+import 'package:presentia/screens/enseignant/tableau_bord_screen.dart';
 
 /// Espace enseignant : barre du bas et un navigateur par onglet.
 class EnseignantShell extends StatefulWidget {
@@ -14,6 +15,7 @@ class EnseignantShell extends StatefulWidget {
 class _EnseignantShellState extends State<EnseignantShell> {
   int _index = 0;
   final _cles = [GlobalKey<NavigatorState>(), GlobalKey<NavigatorState>()];
+  final _tableau = GlobalKey<TableauBordScreenState>();
   static const _racines = [AppRoutes.seances, AppRoutes.reclamations];
 
   Route<dynamic>? _route(RouteSettings settings) {
@@ -28,7 +30,7 @@ class _EnseignantShellState extends State<EnseignantShell> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        final nav = _cles[_index].currentState;
+        final nav = _index < 2 ? _cles[_index].currentState : null;
         if (nav != null && nav.canPop()) {
           nav.pop();
         } else if (_index != 0) {
@@ -46,13 +48,17 @@ class _EnseignantShellState extends State<EnseignantShell> {
                   [_route(RouteSettings(name: _racines[i]))!],
               onGenerateRoute: _route,
             ),
+          TableauBordScreen(key: _tableau),
         ]),
         bottomNavigationBar: BarreNav(
           index: _index,
           onChanged: (i) {
-            if (i == 2) {
+            if (i == 3) {
               montrerCompte(context);
-            } else if (i == _index) {
+              return;
+            }
+            if (i == 2) _tableau.currentState?.recharger();
+            if (i == _index && i < 2) {
               _cles[i].currentState?.popUntil((r) => r.isFirst);
             } else {
               setState(() => _index = i);
@@ -61,6 +67,7 @@ class _EnseignantShellState extends State<EnseignantShell> {
           onglets: const [
             Onglet(Icons.home_outlined, 'Mes séances'),
             Onglet(Icons.mail_outline, 'Réclamations'),
+            Onglet(Icons.insights_outlined, 'Tableau de bord'),
             Onglet(Icons.person_outline, 'Mon compte'),
           ],
         ),
